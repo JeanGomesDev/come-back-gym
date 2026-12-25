@@ -1,5 +1,6 @@
 import { collection, doc, getDoc, getDocs, setDoc, deleteDoc, query, orderBy, where, limit, addDoc, updateDoc, arrayUnion, arrayRemove, increment, onSnapshot } from 'firebase/firestore';
-import { db } from './firebase';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { db, storage } from './firebase';
 import { WorkoutPlan, WorkoutSession, BodyMeasurement, BioimpedanciaEntry, WeightEntry } from './types';
 
 export interface UserProfile {
@@ -405,6 +406,49 @@ export async function removeMemberFromGroup(groupId: string, uid: string): Promi
 
 export async function deleteGroup(groupId: string): Promise<void> {
   await deleteDoc(doc(db, 'groups', groupId));
+}
+
+// ─── Smart Goals ───────────────────────────────────────────────────────────
+
+export interface SmartGoals {
+  targetWeight: number;
+  targetBodyFat: number;
+  targetMuscle: number;
+  weeklyWorkouts: number;
+  estimatedWeeks: number;
+  setupComplete: boolean;
+  setupStep: number;
+  startDate: string;
+  startPeso: number;
+  startBodyFat: number;
+  startMuscle: number;
+  bioCountAtSetup: number;
+  lastReviewDate: string;
+  lastReviewBioCount: number;
+  lastReviewResult?: 'on_track' | 'ahead' | 'slightly_behind' | 'behind';
+  lastReviewTip?: string;
+}
+
+export async function getSmartGoals(uid: string): Promise<SmartGoals | null> {
+  const snap = await getDoc(doc(db, 'users', uid, 'meta', 'smartGoals'));
+  return snap.exists() ? (snap.data() as SmartGoals) : null;
+}
+
+export async function saveSmartGoals(uid: string, goals: SmartGoals): Promise<void> {
+  await setDoc(doc(db, 'users', uid, 'meta', 'smartGoals'), goals);
+}
+
+// ─── Progress photos ────────────────────────────────────────────────────────
+
+export async function uploadBioPhoto(
+  uid: string,
+  date: string,
+  angle: 'front' | 'back' | 'sideLeft' | 'sideRight',
+  file: File
+): Promise<string> {
+  const storageRef = ref(storage, `photos/${uid}/bio/${date}/${angle}`);
+  await uploadBytes(storageRef, file);
+  return getDownloadURL(storageRef);
 }
 
 // ─── Clear all ─────────────────────────────────────────────────────────────

@@ -62,6 +62,12 @@ export interface BioimpedanciaEntry {
   proteina: number;
   tmb: number;
   idadeMetabolica: number;
+  photos?: {
+    front?: string;
+    back?: string;
+    sideLeft?: string;
+    sideRight?: string;
+  };
 }
 
 export interface WeightEntry {

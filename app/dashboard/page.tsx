@@ -3,10 +3,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, LineChart, Line, CartesianGrid } from 'recharts';
-import { getUserProfile, getWorkoutSessions, getWeightHistory, saveWeightEntry, UserProfile } from '@/lib/firestore';
+import { getUserProfile, getWorkoutSessions, getWeightHistory, getBioimpedancia, getSmartGoals, UserProfile, SmartGoals } from '@/lib/firestore';
 import { useAuth } from '@/lib/auth-context';
 import { useLanguage } from '@/lib/language-context';
-import { WorkoutSession, WeightEntry } from '@/lib/types';
+import { WorkoutSession, WeightEntry, BioimpedanciaEntry } from '@/lib/types';
 
 function StatCard({ label, value, sub, color = 'emerald' }: { label: string; value: string | number; sub?: string; color?: string }) {
   const colorMap: Record<string, string> = {
@@ -30,10 +30,10 @@ export default function DashboardPage() {
   const { t } = useLanguage();
   const [sessions, setSessions] = useState<WorkoutSession[]>([]);
   const [weightHistory, setWeightHistory] = useState<WeightEntry[]>([]);
+  const [bioEntries, setBioEntries] = useState<BioimpedanciaEntry[]>([]);
+  const [smartGoals, setSmartGoals] = useState<SmartGoals | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loadingData, setLoadingData] = useState(true);
-  const [newWeight, setNewWeight] = useState('');
-  const [weightSaved, setWeightSaved] = useState(false);
 
   const loadData = useCallback(() => {
     if (!user) return;
@@ -42,36 +42,25 @@ export default function DashboardPage() {
       getUserProfile(user.uid),
       getWorkoutSessions(user.uid),
       getWeightHistory(user.uid),
-    ]).then(([prof, sess, weights]) => {
+      getBioimpedancia(user.uid),
+      getSmartGoals(user.uid),
+    ]).then(([prof, sess, weights, bio, sg]) => {
       setProfile(prof);
       setSessions(sess);
       setWeightHistory(weights);
+      setBioEntries(bio);
+      setSmartGoals(sg);
       setLoadingData(false);
     }).catch(() => setLoadingData(false));
   }, [user]);
 
   useEffect(() => { loadData(); }, [loadData]);
 
-  // Refetch when the tab becomes visible again (user switches back from configurações)
   useEffect(() => {
     const handleVisibility = () => { if (document.visibilityState === 'visible') loadData(); };
     document.addEventListener('visibilitychange', handleVisibility);
     return () => document.removeEventListener('visibilitychange', handleVisibility);
   }, [loadData]);
-
-  async function handleAddWeight() {
-    if (!newWeight || !user) return;
-    const today = new Date().toISOString().split('T')[0];
-    const entry: WeightEntry = { date: today, weight: parseFloat(newWeight) };
-    await saveWeightEntry(user.uid, entry);
-    setWeightHistory((prev) => {
-      const filtered = prev.filter((w) => w.date !== today);
-      return [...filtered, entry].sort((a, b) => a.date.localeCompare(b.date));
-    });
-    setNewWeight('');
-    setWeightSaved(true);
-    setTimeout(() => setWeightSaved(false), 2000);
-  }
 
   if (loadingData) return <div className="text-zinc-500 text-sm p-4">{t.loading}</div>;
   if (!profile) return null;
@@ -80,7 +69,10 @@ export default function DashboardPage() {
   const goal = profile.goalWorkouts;
   const hasGoal = goal > 0;
   const progress = hasGoal ? Math.min((totalWorkouts / goal) * 100, 100) : 0;
-  const lastWeight = weightHistory.length > 0 ? weightHistory[weightHistory.length - 1].weight : null;
+
+  const latestBio = bioEntries.length > 0 ? bioEntries[bioEntries.length - 1] : null;
+  const latestPeso = latestBio ? latestBio.peso : (weightHistory.length > 0 ? weightHistory[weightHistory.length - 1].weight : null);
+
   const firstName = user?.displayName?.split(' ')[0] ?? 'Você';
 
   const sortedSessions = [...sessions].sort((a, b) => b.date.localeCompare(a.date));
@@ -114,6 +106,26 @@ export default function DashboardPage() {
   const daysLeft = Math.max(0, Math.ceil((endDate.getTime() - today.getTime()) / 86400000));
   const remaining = goal - totalWorkouts;
   const recentSessions = sortedSessions.slice(0, 5);
+
+  // Smart goals progress helpers
+  function pesoProgress() {
+    if (!smartGoals || !latestBio) return 0;
+    const range = smartGoals.startPeso - smartGoals.targetWeight;
+    if (range <= 0) return latestBio.peso <= smartGoals.targetWeight ? 100 : 0;
+    return Math.min(100, Math.max(0, ((smartGoals.startPeso - latestBio.peso) / range) * 100));
+  }
+  function gorduraProgress() {
+    if (!smartGoals || !latestBio) return 0;
+    const range = smartGoals.startBodyFat - smartGoals.targetBodyFat;
+    if (range <= 0) return latestBio.gorduraCorporal <= smartGoals.targetBodyFat ? 100 : 0;
+    return Math.min(100, Math.max(0, ((smartGoals.startBodyFat - latestBio.gorduraCorporal) / range) * 100));
+  }
+  function musculoProgress() {
+    if (!smartGoals || !latestBio) return 0;
+    const range = smartGoals.targetMuscle - smartGoals.startMuscle;
+    if (range <= 0) return 100;
+    return Math.min(100, Math.max(0, ((latestBio.massaMuscular - smartGoals.startMuscle) / range) * 100));
+  }
 
   return (
     <div>
@@ -162,24 +174,63 @@ export default function DashboardPage() {
         )}
       </div>
 
+      {/* Smart goals — metas corporais */}
+      {smartGoals?.setupComplete && latestBio && (
+        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 mb-4">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-sm font-semibold text-zinc-300">Metas corporais</h2>
+            <Link href="/metas" className="text-xs text-zinc-500 hover:text-zinc-300 transition-colors">Ver detalhes →</Link>
+          </div>
+          <div className="space-y-3">
+            <div>
+              <div className="flex justify-between text-xs text-zinc-400 mb-1">
+                <span>Peso</span>
+                <span>{latestBio.peso} → {smartGoals.targetWeight} kg</span>
+              </div>
+              <div className="h-1.5 bg-zinc-800 rounded-full overflow-hidden">
+                <div className="h-full bg-blue-500 rounded-full transition-all" style={{ width: `${pesoProgress()}%` }} />
+              </div>
+            </div>
+            <div>
+              <div className="flex justify-between text-xs text-zinc-400 mb-1">
+                <span>Gordura corporal</span>
+                <span>{latestBio.gorduraCorporal}% → {smartGoals.targetBodyFat}%</span>
+              </div>
+              <div className="h-1.5 bg-zinc-800 rounded-full overflow-hidden">
+                <div className="h-full bg-orange-500 rounded-full transition-all" style={{ width: `${gorduraProgress()}%` }} />
+              </div>
+            </div>
+            <div>
+              <div className="flex justify-between text-xs text-zinc-400 mb-1">
+                <span>Massa muscular</span>
+                <span>{latestBio.massaMuscular} → {smartGoals.targetMuscle} kg</span>
+              </div>
+              <div className="h-1.5 bg-zinc-800 rounded-full overflow-hidden">
+                <div className="h-full bg-emerald-500 rounded-full transition-all" style={{ width: `${musculoProgress()}%` }} />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Stats grid */}
       <div className="grid grid-cols-2 gap-3 mb-4">
         <StatCard label={t.dashboard.stats.workoutsDone} value={totalWorkouts} sub={hasGoal ? t.dashboard.stats.workoutsSub(goal, new Date().getFullYear()) : String(new Date().getFullYear())} color="emerald" />
         <StatCard label={t.dashboard.stats.streak} value={t.dashboard.stats.daysLabel(streak)} sub={t.dashboard.stats.streakSub} color="orange" />
-        {lastWeight !== null ? (
+        {latestPeso !== null ? (
           <>
-            <StatCard label={t.dashboard.stats.currentWeight} value={`${lastWeight} kg`} sub={profile.goalWeight > 0 ? t.dashboard.stats.goalWeight(profile.goalWeight) : undefined} color="blue" />
+            <StatCard label={t.dashboard.stats.currentWeight} value={`${latestPeso} kg`} sub={profile.goalWeight > 0 ? t.dashboard.stats.goalWeight(profile.goalWeight) : undefined} color="blue" />
             {profile.goalWeight > 0 && (
               <StatCard
-                label={lastWeight < profile.goalWeight ? t.dashboard.stats.toGain : t.dashboard.stats.toLose}
-                value={`${Math.abs(profile.goalWeight - lastWeight).toFixed(1)} kg`}
+                label={latestPeso < profile.goalWeight ? t.dashboard.stats.toGain : t.dashboard.stats.toLose}
+                value={`${Math.abs(profile.goalWeight - latestPeso).toFixed(1)} kg`}
                 sub={t.dashboard.stats.ofMass}
                 color="purple"
               />
             )}
           </>
         ) : (
-          <StatCard label={t.dashboard.stats.currentWeight} value="—" sub={t.dashboard.stats.addWeight} color="blue" />
+          <StatCard label={t.dashboard.stats.currentWeight} value="—" sub="Adicione uma bioimpedância" color="blue" />
         )}
       </div>
 
@@ -198,11 +249,11 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* Weight tracker */}
-      <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 mb-4">
-        <h2 className="text-sm font-semibold text-zinc-300 mb-3">{t.dashboard.charts.weightEvolution}</h2>
-        {weightData.length > 1 && (
-          <ResponsiveContainer width="100%" height={120} className="mb-3">
+      {/* Weight history chart (backward compat) */}
+      {weightData.length > 1 && (
+        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 mb-4">
+          <h2 className="text-sm font-semibold text-zinc-300 mb-3">{t.dashboard.charts.weightEvolution}</h2>
+          <ResponsiveContainer width="100%" height={120}>
             <LineChart data={weightData} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
               <XAxis dataKey="date" tick={{ fill: '#71717a', fontSize: 10 }} axisLine={false} tickLine={false} />
@@ -211,16 +262,8 @@ export default function DashboardPage() {
               <Line type="monotone" dataKey="peso" stroke="#3b82f6" strokeWidth={2} dot={{ r: 3, fill: '#3b82f6' }} />
             </LineChart>
           </ResponsiveContainer>
-        )}
-        <div className="flex gap-2">
-          <input type="number" value={newWeight} onChange={(e) => setNewWeight(e.target.value)}
-            placeholder={t.dashboard.weight.placeholder} step="0.1"
-            className="flex-1 bg-zinc-800 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-emerald-500" />
-          <button onClick={handleAddWeight} className="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl text-sm font-semibold transition-colors">
-            {weightSaved ? t.dashboard.weight.saved : t.dashboard.weight.add}
-          </button>
         </div>
-      </div>
+      )}
 
       {/* Recent sessions */}
       {recentSessions.length > 0 && (
