@@ -62,13 +62,26 @@ export default function MetasPage() {
 
   const latestBio = bioEntries.length > 0 ? bioEntries[bioEntries.length - 1] : null;
   const altura = profile?.altura ?? 0;
+  const sexo = profile?.sexo ?? '';
 
+  // BMI healthy range (secondary reference)
   const healthyMin = altura > 0 ? Math.round(18.5 * Math.pow(altura / 100, 2)) : 0;
   const healthyMax = altura > 0 ? Math.round(24.9 * Math.pow(altura / 100, 2)) : 0;
-  const suggestedWeight = altura > 0 ? Math.round(22 * Math.pow(altura / 100, 2)) : 0;
-  const isWeightHealthy = latestBio && suggestedWeight > 0 && latestBio.peso >= healthyMin && latestBio.peso <= healthyMax;
 
-  const suggestedBodyFat = profile?.sexo === 'M' ? 15 : 23;
+  // ── LBM method (primary suggestion) ──────────────────────────────────────
+  // Lean Body Mass = everything except fat (muscle, bone, organs, water)
+  // Ideal weight = LBM ÷ (1 - target body fat %)
+  const targetFatForWeight = sexo === 'M' ? 0.15 : 0.22; // 15% men / 22% women
+  const lbm = latestBio ? Math.round(latestBio.peso * (1 - latestBio.gorduraCorporal / 100) * 10) / 10 : 0;
+  const lbmIdealWeight = lbm > 0 ? Math.round(lbm / (1 - targetFatForWeight)) : 0;
+  // Clamp to not go below BMI minimum (underweight is unsafe)
+  const suggestedWeight = lbmIdealWeight > 0
+    ? Math.max(lbmIdealWeight, healthyMin)
+    : (altura > 0 ? Math.round(22 * Math.pow(altura / 100, 2)) : 0);
+  const isWeightHealthy = latestBio && suggestedWeight > 0 && latestBio.peso >= healthyMin && latestBio.peso <= healthyMax;
+  const lbmAboveBmiMax = lbmIdealWeight > healthyMax;
+
+  const suggestedBodyFat = sexo === 'M' ? 15 : 23;
   const isFatHealthy = latestBio && latestBio.gorduraCorporal <= suggestedBodyFat;
 
   const suggestedMuscle = latestBio ? Math.round(latestBio.massaMuscular * 1.08) : 0;
@@ -254,15 +267,39 @@ export default function MetasPage() {
             {wizardStep === 1 && latestBio && (
               <div>
                 <p className="text-xs text-zinc-500 mb-1">Passo 1 de 4</p>
-                <p className="text-base font-semibold text-zinc-100 mb-1">Peso ideal</p>
-                <p className="text-xs text-zinc-500 mb-3">
-                  Seu peso atual: {latestBio.peso} kg (IMC {latestBio.imc.toFixed(1)})
-                  {altura > 0 && ` · Faixa saudável: ${healthyMin}–${healthyMax} kg`}
-                </p>
+                <p className="text-base font-semibold text-zinc-100 mb-2">Peso ideal</p>
+
                 {isWeightHealthy && (
-                  <p className="text-xs text-emerald-400 mb-3">Seu peso já está saudável!</p>
+                  <p className="text-xs text-emerald-400 mb-3">Seu peso já está na faixa saudável!</p>
                 )}
-                <label className="text-xs text-zinc-500 block mb-1">Meta de peso (kg)</label>
+
+                {/* How we calculated */}
+                <div className="bg-zinc-800/60 border border-zinc-700/50 rounded-xl p-3 mb-3">
+                  <p className="text-xs font-semibold text-zinc-300 mb-2">📊 Como chegamos a esta sugestão</p>
+                  <div className="space-y-1 text-xs text-zinc-400">
+                    <p>Usamos o método da <span className="text-zinc-200 font-medium">Massa Magra (LBM)</span>, baseado na sua bioimpedância:</p>
+                    <div className="bg-zinc-900/60 rounded-lg p-2 mt-2 space-y-1 font-mono text-[11px]">
+                      <p>Massa magra = {latestBio.peso} × (1 − {latestBio.gorduraCorporal}%) = <span className="text-zinc-200">{lbm} kg</span></p>
+                      <p>Meta gordura ({sexo === 'M' ? 'masc.' : 'fem.'}) = <span className="text-zinc-200">{Math.round(targetFatForWeight * 100)}%</span></p>
+                      <p>Peso ideal = {lbm} ÷ (1 − {Math.round(targetFatForWeight * 100)}%) = <span className="text-emerald-400 font-semibold">{lbmIdealWeight} kg</span></p>
+                    </div>
+                    {altura > 0 && (
+                      <p className="mt-1.5">Faixa IMC saudável para {altura}cm: <span className="text-zinc-300">{healthyMin}–{healthyMax} kg</span></p>
+                    )}
+                    {lbmAboveBmiMax && (
+                      <p className="text-yellow-400/80 mt-1">↑ Acima da faixa IMC porque sua massa magra é elevada — isso é normal em pessoas que treinam.</p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Disclaimer */}
+                <div className="bg-orange-500/5 border border-orange-500/20 rounded-xl p-3 mb-3">
+                  <p className="text-[11px] text-orange-300/80 leading-relaxed">
+                    ⚠️ Estes cálculos são estimativas baseadas em fórmulas clínicas e nos dados da sua bioimpedância. <span className="font-medium">Consulte um médico, nutricionista ou educador físico</span> para definir metas personalizadas com base no seu estado de saúde antes de tomar qualquer decisão.
+                  </p>
+                </div>
+
+                <label className="text-xs text-zinc-500 block mb-1">Meta de peso (kg) — ajuste se quiser</label>
                 <input
                   type="number"
                   step="0.5"
