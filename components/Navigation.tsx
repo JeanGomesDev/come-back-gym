@@ -229,6 +229,15 @@ export default function Navigation() {
                 </Link>
 
                 <Link
+                  href="/integracoes"
+                  onClick={closeMenu}
+                  className="flex items-center gap-4 px-4 py-3.5 rounded-2xl text-zinc-300 hover:bg-zinc-800 active:bg-zinc-700 transition-colors"
+                >
+                  <span className="w-8 h-8 rounded-xl bg-zinc-800 flex items-center justify-center flex-shrink-0 text-base">⚖️</span>
+                  <span className="text-sm font-medium">Integrações</span>
+                </Link>
+
+                <Link
                   href="/configuracoes"
                   onClick={closeMenu}
                   className="flex items-center gap-4 px-4 py-3.5 rounded-2xl text-zinc-300 hover:bg-zinc-800 active:bg-zinc-700 transition-colors"
