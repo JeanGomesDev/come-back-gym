@@ -258,25 +258,29 @@ export default function SocialPage() {
       {addFriendOpen && (
         <>
           <div className="fixed inset-0 bg-black/70 z-40 backdrop-blur-sm" onClick={closeAddFriend} />
-          <div className="fixed bottom-0 left-0 right-0 z-50 animate-in slide-in-from-bottom-4 duration-200">
-            <div className="max-w-2xl mx-auto bg-zinc-900 border-t border-zinc-700/60 rounded-t-3xl overflow-hidden shadow-2xl">
+          <div className="fixed bottom-0 left-0 right-0 z-50 animate-in slide-in-from-bottom-4 duration-200" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+            <div className="max-w-2xl mx-auto bg-zinc-900 border-t border-zinc-700/60 rounded-t-3xl overflow-hidden shadow-2xl max-h-[90dvh] flex flex-col">
               <div className="flex justify-center pt-3 pb-1"><div className="w-10 h-1 bg-zinc-700 rounded-full" /></div>
               <div className="px-5 py-4 border-b border-zinc-800">
                 <h2 className="text-base font-bold text-zinc-100">{isPt ? 'Adicionar amigo' : 'Add friend'}</h2>
                 <p className="text-xs text-zinc-500 mt-0.5">{isPt ? 'Digite o email do seu amigo para encontrá-lo' : "Enter your friend's email to find them"}</p>
               </div>
-              <div className="p-5 space-y-4">
-                <div className="flex gap-2">
+              <div className="p-5 space-y-4 overflow-y-auto flex-1">
+                <div className="flex flex-col gap-2">
                   <input
                     type="email"
                     value={emailSearch}
                     onChange={(e) => setEmailSearch(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
                     placeholder={isPt ? 'email@gmail.com' : 'email@gmail.com'}
-                    className="flex-1 bg-zinc-800 border border-zinc-700 rounded-xl px-3 py-2.5 text-zinc-100 focus:outline-none focus:border-emerald-500 text-sm"
+                    className="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-3 py-3 text-zinc-100 focus:outline-none focus:border-emerald-500 text-sm"
+                    autoComplete="off"
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    spellCheck="false"
                     autoFocus
                   />
-                  <button onClick={handleSearch} disabled={searching} className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors">
+                  <button onClick={handleSearch} disabled={searching} className="w-full bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 disabled:opacity-50 text-white py-3 rounded-xl text-sm font-semibold transition-colors">
                     {searching ? '…' : isPt ? 'Buscar' : 'Search'}
                   </button>
                 </div>
@@ -324,8 +328,8 @@ export default function SocialPage() {
       {createGroupOpen && (
         <>
           <div className="fixed inset-0 bg-black/70 z-40 backdrop-blur-sm" onClick={() => setCreateGroupOpen(false)} />
-          <div className="fixed bottom-0 left-0 right-0 z-50 animate-in slide-in-from-bottom-4 duration-200">
-            <div className="max-w-2xl mx-auto bg-zinc-900 border-t border-zinc-700/60 rounded-t-3xl overflow-hidden shadow-2xl max-h-[85vh] flex flex-col">
+          <div className="fixed bottom-0 left-0 right-0 z-50 animate-in slide-in-from-bottom-4 duration-200" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+            <div className="max-w-2xl mx-auto bg-zinc-900 border-t border-zinc-700/60 rounded-t-3xl overflow-hidden shadow-2xl max-h-[90dvh] flex flex-col">
               <div className="flex justify-center pt-3 pb-1 flex-shrink-0"><div className="w-10 h-1 bg-zinc-700 rounded-full" /></div>
               <div className="px-5 py-4 border-b border-zinc-800 flex-shrink-0">
                 <h2 className="text-base font-bold text-zinc-100">{isPt ? 'Criar novo grupo' : 'Create new group'}</h2>
