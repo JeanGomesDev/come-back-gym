@@ -1,11 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { useLanguage } from '@/lib/language-context';
-import { clearUserData } from '@/lib/firestore';
+import { clearUserData, getPendingRequests } from '@/lib/firestore';
 
 function IconDumbbell({ className }: { className?: string }) {
   return (
@@ -113,6 +113,12 @@ export default function Navigation() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [pendingCount, setPendingCount] = useState(0);
+
+  useEffect(() => {
+    if (!user) return;
+    getPendingRequests(user.uid).then((reqs) => setPendingCount(reqs.length)).catch(() => {});
+  }, [user]);
 
   const NAV_ITEMS = [
     { href: '/', label: t.nav.hoje, Icon: IconDumbbell },
@@ -162,12 +168,19 @@ export default function Navigation() {
             onClick={() => setMenuOpen(true)}
             className="flex-1 flex flex-col items-center justify-center gap-1.5 text-zinc-500 hover:text-zinc-300 transition-colors relative"
           >
-            {user?.photoURL ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={user.photoURL} alt="" className="w-6 h-6 rounded-full ring-1 ring-zinc-600" />
-            ) : (
-              <IconUser className="w-5 h-5" />
-            )}
+            <div className="relative">
+              {user?.photoURL ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={user.photoURL} alt="" className="w-6 h-6 rounded-full ring-1 ring-zinc-600" />
+              ) : (
+                <IconUser className="w-5 h-5" />
+              )}
+              {pendingCount > 0 && (
+                <span className="absolute -top-1 -right-1 bg-red-500 text-white text-[9px] font-bold w-4 h-4 rounded-full flex items-center justify-center leading-none">
+                  {pendingCount > 9 ? '9+' : pendingCount}
+                </span>
+              )}
+            </div>
             <span className="text-[11px] font-medium leading-none">{user?.displayName?.split(' ')[0] ?? 'Perfil'}</span>
           </button>
         </div>
@@ -208,10 +221,20 @@ export default function Navigation() {
                   onClick={closeMenu}
                   className="flex items-center gap-4 px-4 py-3.5 rounded-2xl text-zinc-300 hover:bg-zinc-800 active:bg-zinc-700 transition-colors"
                 >
-                  <span className="w-8 h-8 rounded-xl bg-zinc-800 flex items-center justify-center flex-shrink-0">
+                  <span className="w-8 h-8 rounded-xl bg-zinc-800 flex items-center justify-center flex-shrink-0 relative">
                     <IconSocial className="w-4 h-4" />
+                    {pendingCount > 0 && (
+                      <span className="absolute -top-1 -right-1 bg-red-500 text-white text-[9px] font-bold w-4 h-4 rounded-full flex items-center justify-center leading-none">
+                        {pendingCount > 9 ? '9+' : pendingCount}
+                      </span>
+                    )}
                   </span>
-                  <span className="text-sm font-medium">{t.nav.social}</span>
+                  <span className="text-sm font-medium flex-1">{t.nav.social}</span>
+                  {pendingCount > 0 && (
+                    <span className="text-xs text-red-400 font-medium">
+                      {pendingCount} {pendingCount === 1 ? 'solicitação' : 'solicitações'}
+                    </span>
+                  )}
                 </Link>
 
                 <Link

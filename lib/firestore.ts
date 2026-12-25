@@ -148,19 +148,23 @@ export interface Group {
 }
 
 export async function upsertPublicProfile(uid: string, data: { displayName: string; photoURL: string | null; email: string }): Promise<void> {
-  await setDoc(doc(db, 'publicUsers', uid), data, { merge: true });
+  await setDoc(doc(db, 'publicUsers', uid), {
+    ...data,
+    displayNameLower: (data.displayName || '').toLowerCase(),
+  }, { merge: true });
 }
 
 export async function incrementPublicWorkoutCount(uid: string): Promise<void> {
   await setDoc(doc(db, 'publicUsers', uid), { totalWorkouts: increment(1) }, { merge: true });
 }
 
-export async function searchPublicUsers(emailPrefix: string): Promise<PublicUserProfile[]> {
-  if (!emailPrefix.trim()) return [];
+export async function searchPublicUsers(nameQuery: string): Promise<PublicUserProfile[]> {
+  if (!nameQuery.trim()) return [];
+  const lower = nameQuery.toLowerCase().trim();
   const q = query(
     collection(db, 'publicUsers'),
-    where('email', '>=', emailPrefix.toLowerCase()),
-    where('email', '<=', emailPrefix.toLowerCase() + ''),
+    where('displayNameLower', '>=', lower),
+    where('displayNameLower', '<=', lower + ''),
     limit(8)
   );
   const snap = await getDocs(q);
