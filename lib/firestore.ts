@@ -407,6 +407,33 @@ export async function deleteGroup(groupId: string): Promise<void> {
   await deleteDoc(doc(db, 'groups', groupId));
 }
 
+// ─── Group Goals ──────────────────────────────────────────────────────────
+
+export interface GroupGoal {
+  id: string;
+  type: 'group_workouts' | 'individual_workouts' | 'custom';
+  title: string;
+  targetValue: number;
+  unit: string;
+  endDate?: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+export async function getGroupGoals(groupId: string): Promise<GroupGoal[]> {
+  const snap = await getDocs(collection(db, 'groups', groupId, 'goals'));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() } as GroupGoal));
+}
+
+export async function saveGroupGoal(groupId: string, goal: Omit<GroupGoal, 'id'>): Promise<string> {
+  const ref = await addDoc(collection(db, 'groups', groupId, 'goals'), goal);
+  return ref.id;
+}
+
+export async function deleteGroupGoal(groupId: string, goalId: string): Promise<void> {
+  await deleteDoc(doc(db, 'groups', groupId, 'goals', goalId));
+}
+
 // ─── Smart Goals ───────────────────────────────────────────────────────────
 
 export interface SmartGoals {
