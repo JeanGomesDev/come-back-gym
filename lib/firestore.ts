@@ -136,6 +136,7 @@ export interface PublicUserProfile {
   displayName: string;
   photoURL: string | null;
   email: string;
+  nickname: string;
   totalWorkouts: number;
 }
 
@@ -148,27 +149,67 @@ export interface Group {
 }
 
 export async function upsertPublicProfile(uid: string, data: { displayName: string; photoURL: string | null; email: string }): Promise<void> {
+  // Check if user already has a nickname — don't overwrite it
+  const existing = await getDoc(doc(db, 'publicUsers', uid));
+  const existingNickname = existing.exists() ? (existing.data().nickname as string | undefined) : undefined;
+  const defaultNickname = existingNickname || (data.email.split('@')[0].toLowerCase().replace(/[^a-z0-9_.]/g, ''));
   await setDoc(doc(db, 'publicUsers', uid), {
     ...data,
-    displayNameLower: (data.displayName || '').toLowerCase(),
+    nickname: defaultNickname,
+    nicknameLower: defaultNickname.toLowerCase(),
   }, { merge: true });
+}
+
+export async function updateNickname(uid: string, nickname: string): Promise<void> {
+  const clean = nickname.toLowerCase().replace(/[^a-z0-9_.]/g, '');
+  await setDoc(doc(db, 'publicUsers', uid), {
+    nickname: clean,
+    nicknameLower: clean,
+  }, { merge: true });
+}
+
+export async function getNickname(uid: string): Promise<string> {
+  const snap = await getDoc(doc(db, 'publicUsers', uid));
+  return snap.exists() ? (snap.data().nickname as string) || '' : '';
 }
 
 export async function incrementPublicWorkoutCount(uid: string): Promise<void> {
   await setDoc(doc(db, 'publicUsers', uid), { totalWorkouts: increment(1) }, { merge: true });
 }
 
-export async function searchPublicUsers(nameQuery: string): Promise<PublicUserProfile[]> {
-  if (!nameQuery.trim()) return [];
-  const lower = nameQuery.toLowerCase().trim();
-  const q = query(
-    collection(db, 'publicUsers'),
-    where('displayNameLower', '>=', lower),
-    where('displayNameLower', '<=', lower + ''),
-    limit(8)
+export async function searchPublicUsers(query: string): Promise<PublicUserProfile[]> {
+  if (!query.trim()) return [];
+  const lower = query.toLowerCase().trim();
+
+  // Search by nickname prefix
+  const byNickname = getDocs(
+    (await import('firebase/firestore')).query(
+      collection(db, 'publicUsers'),
+      where('nicknameLower', '>=', lower),
+      where('nicknameLower', '<=', lower + '\uf8ff'),
+      limit(5)
+    )
   );
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ uid: d.id, totalWorkouts: 0, ...d.data() } as PublicUserProfile));
+
+  // Also try exact email match
+  const byEmail = getDocs(
+    (await import('firebase/firestore')).query(
+      collection(db, 'publicUsers'),
+      where('email', '==', lower),
+      limit(1)
+    )
+  );
+
+  const [nicknameSnap, emailSnap] = await Promise.all([byNickname, byEmail]);
+  const seen = new Set<string>();
+  const results: PublicUserProfile[] = [];
+  [...nicknameSnap.docs, ...emailSnap.docs].forEach((d) => {
+    if (!seen.has(d.id)) {
+      seen.add(d.id);
+      results.push({ uid: d.id, totalWorkouts: 0, ...d.data() } as PublicUserProfile);
+    }
+  });
+  return results;
 }
 // ─── Friends ───────────────────────────────────────────────────────────────
 

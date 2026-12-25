@@ -399,7 +399,7 @@ export default function SocialPage() {
               <div className="flex justify-center pt-3 pb-1"><div className="w-10 h-1 bg-zinc-700 rounded-full" /></div>
               <div className="px-5 py-4 border-b border-zinc-800">
                 <h2 className="text-base font-bold text-zinc-100">{isPt ? 'Adicionar amigo' : 'Add friend'}</h2>
-                <p className="text-xs text-zinc-500 mt-0.5">{isPt ? 'Busque pelo nome e envie uma solicitação' : 'Search by name and send a request'}</p>
+                <p className="text-xs text-zinc-500 mt-0.5">{isPt ? 'Busque pelo @nickname ou email exato' : 'Search by @nickname or exact email'}</p>
               </div>
               <div className="p-5 space-y-4 overflow-y-auto flex-1">
                 <div className="flex flex-col gap-2">
@@ -408,11 +408,11 @@ export default function SocialPage() {
                     value={emailSearch}
                     onChange={(e) => setEmailSearch(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-                    placeholder={isPt ? 'Nome do amigo...' : 'Friend name...'}
+                    placeholder={isPt ? '@nickname ou email...' : '@nickname or email...'}
                     className="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-3 py-3 text-zinc-100 focus:outline-none focus:border-emerald-500 text-sm"
                     autoComplete="off"
                     autoCorrect="off"
-                    autoCapitalize="words"
+                    autoCapitalize="none"
                     spellCheck="false"
                     autoFocus
                   />
@@ -435,6 +435,7 @@ export default function SocialPage() {
                       )}
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-semibold text-zinc-100 truncate">{p.displayName || p.email.split('@')[0]}</p>
+                        {p.nickname && <p className="text-xs text-zinc-500 truncate">@{p.nickname}</p>}
                       </div>
                       {alreadySent ? (
                         <span className="text-xs text-zinc-500 font-medium flex-shrink-0 flex items-center gap-1">

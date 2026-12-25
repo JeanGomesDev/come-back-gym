@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useAuth } from '@/lib/auth-context';
 import { useLanguage } from '@/lib/language-context';
 import {
@@ -11,6 +11,8 @@ import {
   resetBioimpedancia,
   resetWeightHistory,
   resetWorkoutSessions,
+  getNickname,
+  updateNickname,
 } from '@/lib/firestore';
 import { Lang } from '@/lib/translations';
 
@@ -95,6 +97,31 @@ export default function ConfiguracoesPage() {
   const [loading, setLoading] = useState<ResetKey | null>(null);
   const [done, setDone] = useState<ResetKey | null>(null);
 
+  // Nickname
+  const [nickname, setNickname] = useState('');
+  const [nicknameEdit, setNicknameEdit] = useState('');
+  const [nicknameSaving, setNicknameSaving] = useState(false);
+  const [nicknameSaved, setNicknameSaved] = useState(false);
+  const [nicknameEditing, setNicknameEditing] = useState(false);
+
+  useEffect(() => {
+    if (!user) return;
+    getNickname(user.uid).then((n) => { setNickname(n); setNicknameEdit(n); });
+  }, [user]);
+
+  async function handleSaveNickname() {
+    if (!user || !nicknameEdit.trim()) return;
+    setNicknameSaving(true);
+    const clean = nicknameEdit.toLowerCase().replace(/[^a-z0-9_.]/g, '');
+    await updateNickname(user.uid, clean);
+    setNickname(clean);
+    setNicknameEdit(clean);
+    setNicknameSaving(false);
+    setNicknameEditing(false);
+    setNicknameSaved(true);
+    setTimeout(() => setNicknameSaved(false), 2500);
+  }
+
   async function handleLangChange(l: Lang) {
     setLang(l);
     if (user) await updateUserProfile(user.uid, { language: l });
@@ -124,6 +151,65 @@ export default function ConfiguracoesPage() {
     <div className="pb-6">
       <h1 className="text-2xl font-bold text-zinc-100 mb-1">{t.configuracoes.title}</h1>
       <p className="text-zinc-500 text-sm mb-6">Gerencie idioma e dados do app</p>
+
+      {/* Nickname */}
+      <section className="mb-5">
+        <h2 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-3 px-1">
+          {isPt ? 'Perfil social' : 'Social profile'}
+        </h2>
+        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-3">
+          <div>
+            <p className="text-xs text-zinc-500 mb-1">{isPt ? 'Seu @nickname' : 'Your @nickname'}</p>
+            <p className="text-xs text-zinc-600 leading-relaxed">
+              {isPt
+                ? 'Amigos te encontram digitando seu nickname. Só letras, números, ponto e underscore.'
+                : 'Friends find you by typing your nickname. Only letters, numbers, dot and underscore.'}
+            </p>
+          </div>
+          {!nicknameEditing ? (
+            <div className="flex items-center gap-3">
+              <span className="text-sm font-semibold text-emerald-400 flex-1">@{nickname || '…'}</span>
+              {nicknameSaved && <span className="text-xs text-emerald-400">✓ {isPt ? 'Salvo' : 'Saved'}</span>}
+              <button
+                onClick={() => setNicknameEditing(true)}
+                className="text-xs text-zinc-400 hover:text-zinc-200 border border-zinc-700 px-3 py-1.5 rounded-xl transition-colors"
+              >
+                {isPt ? 'Editar' : 'Edit'}
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <div className="flex items-center bg-zinc-800 border border-zinc-700 rounded-xl overflow-hidden focus-within:border-emerald-500 transition-colors">
+                <span className="text-zinc-500 text-sm pl-3 pr-1">@</span>
+                <input
+                  type="text"
+                  value={nicknameEdit}
+                  onChange={(e) => setNicknameEdit(e.target.value.toLowerCase().replace(/[^a-z0-9_.]/g, ''))}
+                  placeholder="seunickname"
+                  className="flex-1 bg-transparent px-1 py-2.5 text-zinc-100 text-sm focus:outline-none"
+                  maxLength={30}
+                  autoFocus
+                />
+              </div>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => { setNicknameEditing(false); setNicknameEdit(nickname); }}
+                  className="flex-1 py-2 rounded-xl border border-zinc-700 text-zinc-400 text-sm hover:border-zinc-600 transition-colors"
+                >
+                  {isPt ? 'Cancelar' : 'Cancel'}
+                </button>
+                <button
+                  onClick={handleSaveNickname}
+                  disabled={nicknameSaving || !nicknameEdit.trim()}
+                  className="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-sm font-semibold transition-colors"
+                >
+                  {nicknameSaving ? '…' : isPt ? 'Salvar' : 'Save'}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
 
       {/* Language */}
       <section className="mb-5">

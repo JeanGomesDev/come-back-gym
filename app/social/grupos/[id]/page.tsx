@@ -60,7 +60,7 @@ export default function GroupPage() {
         const newMember: MemberWithScore = {
           uid: friend.uid, displayName: friend.displayName,
           photoURL: friend.photoURL, email: friend.email,
-          totalWorkouts: 0, rank: prev.length + 1,
+          nickname: '', totalWorkouts: 0, rank: prev.length + 1,
         };
         return [...prev, newMember]
           .sort((a, b) => (b.totalWorkouts || 0) - (a.totalWorkouts || 0))
