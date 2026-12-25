@@ -5,10 +5,12 @@ import Link from 'next/link';
 import { useAuth } from '@/lib/auth-context';
 import { useLanguage } from '@/lib/language-context';
 import {
-  getFriends, addFriend, removeFriend,
+  getFriends, removeFriend,
   getUserGroups, createGroup,
   searchPublicUsers,
-  Group, FriendEntry, PublicUserProfile,
+  sendFriendRequest, getPendingRequests, getSentPendingRequests,
+  acceptFriendRequest, declineFriendRequest, processAcceptedRequests,
+  Group, FriendEntry, PublicUserProfile, FriendRequest,
 } from '@/lib/firestore';
 
 type Tab = 'friends' | 'groups';
@@ -21,6 +23,8 @@ export default function SocialPage() {
   const [tab, setTab] = useState<Tab>('friends');
   const [friends, setFriends] = useState<FriendEntry[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
+  const [pendingRequests, setPendingRequests] = useState<FriendRequest[]>([]);
+  const [sentUids, setSentUids] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
 
   // Add friend sheet
@@ -28,7 +32,8 @@ export default function SocialPage() {
   const [emailSearch, setEmailSearch] = useState('');
   const [searchResults, setSearchResults] = useState<PublicUserProfile[]>([]);
   const [searching, setSearching] = useState(false);
-  const [addingUid, setAddingUid] = useState<string | null>(null);
+  const [sendingUid, setSendingUid] = useState<string | null>(null);
+  const [sentNow, setSentNow] = useState<Set<string>>(new Set());
 
   // Create group sheet
   const [createGroupOpen, setCreateGroupOpen] = useState(false);
@@ -41,9 +46,19 @@ export default function SocialPage() {
 
   useEffect(() => {
     if (!user) return;
-    Promise.all([getFriends(user.uid), getUserGroups(user.uid)])
-      .then(([f, g]) => { setFriends(f); setGroups(g); setLoading(false); })
-      .catch(() => setLoading(false));
+    Promise.all([
+      getFriends(user.uid),
+      getUserGroups(user.uid),
+      getPendingRequests(user.uid),
+      getSentPendingRequests(user.uid),
+      processAcceptedRequests(user.uid),
+    ]).then(([f, g, pending, sent]) => {
+      setFriends(f);
+      setGroups(g);
+      setPendingRequests(pending);
+      setSentUids(new Set(sent));
+      setLoading(false);
+    }).catch(() => setLoading(false));
   }, [user]);
 
   async function handleSearch() {
@@ -55,20 +70,35 @@ export default function SocialPage() {
     setSearching(false);
   }
 
-  async function handleAddFriend(p: PublicUserProfile) {
+  async function handleSendRequest(p: PublicUserProfile) {
     if (!user) return;
-    setAddingUid(p.uid);
-    const entry: FriendEntry = {
-      uid: p.uid,
-      displayName: p.displayName || p.email.split('@')[0],
-      photoURL: p.photoURL,
-      email: p.email,
+    setSendingUid(p.uid);
+    await sendFriendRequest(user.uid, {
+      displayName: user.displayName,
+      photoURL: user.photoURL,
+      email: user.email!,
+    }, p);
+    setSentUids((prev) => new Set([...prev, p.uid]));
+    setSentNow((prev) => new Set([...prev, p.uid]));
+    setSendingUid(null);
+  }
+
+  async function handleAcceptRequest(req: FriendRequest) {
+    await acceptFriendRequest(req);
+    const newFriend: FriendEntry = {
+      uid: req.fromUid,
+      displayName: req.fromName,
+      photoURL: req.fromPhoto,
+      email: req.fromEmail,
       addedAt: new Date().toISOString().split('T')[0],
     };
-    await addFriend(user.uid, entry);
-    setFriends((prev) => [...prev, entry]);
-    setSearchResults((prev) => prev.filter((r) => r.uid !== p.uid));
-    setAddingUid(null);
+    setFriends((prev) => [...prev, newFriend]);
+    setPendingRequests((prev) => prev.filter((r) => r.id !== req.id));
+  }
+
+  async function handleDeclineRequest(req: FriendRequest) {
+    await declineFriendRequest(req.id);
+    setPendingRequests((prev) => prev.filter((r) => r.id !== req.id));
   }
 
   async function handleRemoveFriend(friendUid: string) {
@@ -107,6 +137,7 @@ export default function SocialPage() {
     setAddFriendOpen(false);
     setEmailSearch('');
     setSearchResults([]);
+    setSentNow(new Set());
   }
 
   if (loading) return <div className="text-zinc-500 text-sm p-4">{isPt ? 'Carregando...' : 'Loading...'}</div>;
@@ -115,7 +146,14 @@ export default function SocialPage() {
     <div className="pb-6">
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
-        <h1 className="text-2xl font-bold text-zinc-100">Social</h1>
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-zinc-100">Social</h1>
+          {pendingRequests.length > 0 && (
+            <span className="bg-red-500 text-white text-xs font-bold px-1.5 py-0.5 rounded-full min-w-[20px] text-center">
+              {pendingRequests.length}
+            </span>
+          )}
+        </div>
         <button
           onClick={() => tab === 'friends' ? setAddFriendOpen(true) : setCreateGroupOpen(true)}
           className="flex items-center gap-1.5 text-xs text-emerald-400 hover:text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 px-3 py-1.5 rounded-xl transition-colors"
@@ -139,7 +177,14 @@ export default function SocialPage() {
               <>
                 <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 014-4h4a4 4 0 014 4v2"/><path d="M16 3.13a4 4 0 010 7.75"/><path d="M21 21v-2a4 4 0 00-3-3.87"/></svg>
                 {isPt ? 'Amigos' : 'Friends'}
-                {friends.length > 0 && <span className="bg-zinc-700 text-zinc-400 text-xs px-1.5 py-0.5 rounded-full">{friends.length}</span>}
+                {pendingRequests.length > 0 && (
+                  <span className="bg-red-500 text-white text-xs font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center leading-none">
+                    {pendingRequests.length}
+                  </span>
+                )}
+                {pendingRequests.length === 0 && friends.length > 0 && (
+                  <span className="bg-zinc-700 text-zinc-400 text-xs px-1.5 py-0.5 rounded-full">{friends.length}</span>
+                )}
               </>
             ) : (
               <>
@@ -155,51 +200,99 @@ export default function SocialPage() {
       {/* Friends tab */}
       {tab === 'friends' && (
         <>
-          {friends.length === 0 ? (
+          {/* Pending requests section */}
+          {pendingRequests.length > 0 && (
+            <div className="mb-4">
+              <p className="text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-2 px-1">
+                {isPt ? 'Solicitações pendentes' : 'Pending requests'}
+              </p>
+              <div className="space-y-2">
+                {pendingRequests.map((req) => (
+                  <div key={req.id} className="bg-zinc-900 border border-zinc-700/60 rounded-2xl px-4 py-3.5 flex items-center gap-3">
+                    {req.fromPhoto ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={req.fromPhoto} alt="" className="w-10 h-10 rounded-full flex-shrink-0" />
+                    ) : (
+                      <div className="w-10 h-10 rounded-full bg-zinc-700 flex items-center justify-center text-sm font-bold text-zinc-300 flex-shrink-0">
+                        {req.fromName.slice(0, 2).toUpperCase()}
+                      </div>
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold text-zinc-100 truncate">{req.fromName}</p>
+                      <p className="text-xs text-zinc-500 truncate">{req.fromEmail}</p>
+                    </div>
+                    <div className="flex gap-1.5 flex-shrink-0">
+                      <button
+                        onClick={() => handleDeclineRequest(req)}
+                        className="text-xs text-zinc-400 px-2.5 py-1.5 rounded-lg border border-zinc-700 hover:border-zinc-600 transition-colors"
+                      >
+                        {isPt ? 'Recusar' : 'Decline'}
+                      </button>
+                      <button
+                        onClick={() => handleAcceptRequest(req)}
+                        className="text-xs text-emerald-400 font-semibold px-2.5 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 transition-colors"
+                      >
+                        {isPt ? 'Aceitar' : 'Accept'}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {friends.length === 0 && pendingRequests.length === 0 ? (
             <div className="flex flex-col items-center justify-center min-h-[35vh] text-center px-4">
               <div className="w-14 h-14 mx-auto mb-4 rounded-2xl bg-zinc-800 border border-zinc-700 flex items-center justify-center">
                 <svg className="w-7 h-7 text-zinc-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 014-4h4a4 4 0 014 4v2"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="16" y1="11" x2="22" y2="11"/></svg>
               </div>
               <h2 className="text-base font-bold text-zinc-100 mb-1">{isPt ? 'Nenhum amigo ainda' : 'No friends yet'}</h2>
               <p className="text-zinc-500 text-sm mb-5">
-                {isPt ? 'Adicione amigos pelo email e depois monte grupos para competir.' : 'Add friends by email then create groups to compete.'}
+                {isPt ? 'Envie uma solicitação pelo email e aguarde a confirmação.' : 'Send a request by email and wait for confirmation.'}
               </p>
               <button onClick={() => setAddFriendOpen(true)} className="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-5 py-2.5 rounded-2xl text-sm transition-colors">
                 {isPt ? 'Adicionar primeiro amigo' : 'Add first friend'}
               </button>
             </div>
-          ) : (
-            <div className="space-y-2">
-              {friends.map((f) => (
-                <div key={f.uid} className="bg-zinc-900 border border-zinc-800 rounded-2xl px-4 py-3.5 flex items-center gap-3">
-                  {f.photoURL ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={f.photoURL} alt="" className="w-10 h-10 rounded-full flex-shrink-0" />
-                  ) : (
-                    <div className="w-10 h-10 rounded-full bg-zinc-700 flex items-center justify-center text-sm font-bold text-zinc-300 flex-shrink-0">
-                      {(f.displayName || f.email).slice(0, 2).toUpperCase()}
+          ) : friends.length > 0 && (
+            <div>
+              {pendingRequests.length > 0 && (
+                <p className="text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-2 px-1">
+                  {isPt ? 'Seus amigos' : 'Your friends'}
+                </p>
+              )}
+              <div className="space-y-2">
+                {friends.map((f) => (
+                  <div key={f.uid} className="bg-zinc-900 border border-zinc-800 rounded-2xl px-4 py-3.5 flex items-center gap-3">
+                    {f.photoURL ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={f.photoURL} alt="" className="w-10 h-10 rounded-full flex-shrink-0" />
+                    ) : (
+                      <div className="w-10 h-10 rounded-full bg-zinc-700 flex items-center justify-center text-sm font-bold text-zinc-300 flex-shrink-0">
+                        {(f.displayName || f.email).slice(0, 2).toUpperCase()}
+                      </div>
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold text-zinc-100 truncate">{f.displayName}</p>
+                      <p className="text-xs text-zinc-500 truncate">{f.email}</p>
                     </div>
-                  )}
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-semibold text-zinc-100 truncate">{f.displayName}</p>
-                    <p className="text-xs text-zinc-500 truncate">{f.email}</p>
+                    {confirmRemove === f.uid ? (
+                      <div className="flex gap-1.5 flex-shrink-0">
+                        <button onClick={() => setConfirmRemove(null)} className="text-xs text-zinc-400 px-2.5 py-1.5 rounded-lg border border-zinc-700 hover:border-zinc-600 transition-colors">
+                          {isPt ? 'Não' : 'No'}
+                        </button>
+                        <button onClick={() => handleRemoveFriend(f.uid)} className="text-xs text-red-400 px-2.5 py-1.5 rounded-lg border border-red-500/30 hover:bg-red-500/10 transition-colors">
+                          {isPt ? 'Remover' : 'Remove'}
+                        </button>
+                      </div>
+                    ) : (
+                      <button onClick={() => setConfirmRemove(f.uid)} className="text-zinc-600 hover:text-zinc-400 transition-colors flex-shrink-0 p-1">
+                        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+                      </button>
+                    )}
                   </div>
-                  {confirmRemove === f.uid ? (
-                    <div className="flex gap-1.5 flex-shrink-0">
-                      <button onClick={() => setConfirmRemove(null)} className="text-xs text-zinc-400 px-2.5 py-1.5 rounded-lg border border-zinc-700 hover:border-zinc-600 transition-colors">
-                        {isPt ? 'Não' : 'No'}
-                      </button>
-                      <button onClick={() => handleRemoveFriend(f.uid)} className="text-xs text-red-400 px-2.5 py-1.5 rounded-lg border border-red-500/30 hover:bg-red-500/10 transition-colors">
-                        {isPt ? 'Remover' : 'Remove'}
-                      </button>
-                    </div>
-                  ) : (
-                    <button onClick={() => setConfirmRemove(f.uid)} className="text-zinc-600 hover:text-zinc-400 transition-colors flex-shrink-0 p-1">
-                      <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
-                    </button>
-                  )}
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           )}
         </>
@@ -263,7 +356,7 @@ export default function SocialPage() {
               <div className="flex justify-center pt-3 pb-1"><div className="w-10 h-1 bg-zinc-700 rounded-full" /></div>
               <div className="px-5 py-4 border-b border-zinc-800">
                 <h2 className="text-base font-bold text-zinc-100">{isPt ? 'Adicionar amigo' : 'Add friend'}</h2>
-                <p className="text-xs text-zinc-500 mt-0.5">{isPt ? 'Digite o email do seu amigo para encontrá-lo' : "Enter your friend's email to find them"}</p>
+                <p className="text-xs text-zinc-500 mt-0.5">{isPt ? 'Busque pelo email e envie uma solicitação' : "Search by email and send a request"}</p>
               </div>
               <div className="p-5 space-y-4 overflow-y-auto flex-1">
                 <div className="flex flex-col gap-2">
@@ -285,29 +378,39 @@ export default function SocialPage() {
                   </button>
                 </div>
 
-                {searchResults.map((p) => (
-                  <div key={p.uid} className="flex items-center gap-3 bg-zinc-800 rounded-xl p-3">
-                    {p.photoURL ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={p.photoURL} alt="" className="w-9 h-9 rounded-full flex-shrink-0" />
-                    ) : (
-                      <div className="w-9 h-9 rounded-full bg-zinc-700 flex items-center justify-center text-xs font-bold text-zinc-300 flex-shrink-0">
-                        {(p.displayName || p.email).slice(0, 2).toUpperCase()}
+                {searchResults.map((p) => {
+                  const alreadySent = sentUids.has(p.uid) || sentNow.has(p.uid);
+                  return (
+                    <div key={p.uid} className="flex items-center gap-3 bg-zinc-800 rounded-xl p-3">
+                      {p.photoURL ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={p.photoURL} alt="" className="w-9 h-9 rounded-full flex-shrink-0" />
+                      ) : (
+                        <div className="w-9 h-9 rounded-full bg-zinc-700 flex items-center justify-center text-xs font-bold text-zinc-300 flex-shrink-0">
+                          {(p.displayName || p.email).slice(0, 2).toUpperCase()}
+                        </div>
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-semibold text-zinc-100 truncate">{p.displayName || p.email.split('@')[0]}</p>
+                        <p className="text-xs text-zinc-500 truncate">{p.email}</p>
                       </div>
-                    )}
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold text-zinc-100 truncate">{p.displayName || p.email.split('@')[0]}</p>
-                      <p className="text-xs text-zinc-500 truncate">{p.email}</p>
+                      {alreadySent ? (
+                        <span className="text-xs text-zinc-500 font-medium flex-shrink-0 flex items-center gap-1">
+                          <svg className="w-3.5 h-3.5 text-emerald-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><polyline points="20 6 9 17 4 12"/></svg>
+                          {isPt ? 'Enviado' : 'Sent'}
+                        </span>
+                      ) : (
+                        <button
+                          onClick={() => handleSendRequest(p)}
+                          disabled={sendingUid === p.uid}
+                          className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold px-3 py-1.5 rounded-xl transition-colors flex-shrink-0"
+                        >
+                          {sendingUid === p.uid ? '…' : isPt ? 'Solicitar' : 'Request'}
+                        </button>
+                      )}
                     </div>
-                    <button
-                      onClick={() => handleAddFriend(p)}
-                      disabled={addingUid === p.uid}
-                      className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold px-3 py-1.5 rounded-xl transition-colors flex-shrink-0"
-                    >
-                      {addingUid === p.uid ? '…' : isPt ? '+ Adicionar' : '+ Add'}
-                    </button>
-                  </div>
-                ))}
+                  );
+                })}
 
                 {searchResults.length === 0 && emailSearch && !searching && (
                   <p className="text-xs text-zinc-600 text-center py-2">
