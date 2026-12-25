@@ -3,10 +3,18 @@
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, LineChart, Line, CartesianGrid } from 'recharts';
-import { getUserProfile, getWorkoutSessions, getWeightHistory, getBioimpedancia, getSmartGoals, UserProfile, SmartGoals } from '@/lib/firestore';
+import { getUserProfile, getWorkoutSessions, getWeightHistory, getBioimpedancia, getSmartGoals, getUserGroups, getGroupGoals, getPublicUsers, UserProfile, SmartGoals, GroupGoal } from '@/lib/firestore';
 import { useAuth } from '@/lib/auth-context';
 import { useLanguage } from '@/lib/language-context';
 import { WorkoutSession, WeightEntry, BioimpedanciaEntry } from '@/lib/types';
+
+interface GroupGoalCard {
+  groupId: string;
+  groupName: string;
+  goal: GroupGoal;
+  current: number;
+  pct: number;
+}
 
 function StatCard({ label, value, sub, color = 'emerald' }: { label: string; value: string | number; sub?: string; color?: string }) {
   const colorMap: Record<string, string> = {
@@ -33,6 +41,7 @@ export default function DashboardPage() {
   const [bioEntries, setBioEntries] = useState<BioimpedanciaEntry[]>([]);
   const [smartGoals, setSmartGoals] = useState<SmartGoals | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [groupGoalCards, setGroupGoalCards] = useState<GroupGoalCard[]>([]);
   const [loadingData, setLoadingData] = useState(true);
 
   const loadData = useCallback(() => {
@@ -44,13 +53,39 @@ export default function DashboardPage() {
       getWeightHistory(user.uid),
       getBioimpedancia(user.uid),
       getSmartGoals(user.uid),
-    ]).then(([prof, sess, weights, bio, sg]) => {
+    ]).then(async ([prof, sess, weights, bio, sg]) => {
       setProfile(prof);
       setSessions(sess);
       setWeightHistory(weights);
       setBioEntries(bio);
       setSmartGoals(sg);
       setLoadingData(false);
+
+      // Load group goals in background
+      try {
+        const today = new Date().toISOString().split('T')[0];
+        const groups = await getUserGroups(user.uid);
+        if (groups.length === 0) return;
+        const goalsPerGroup = await Promise.all(
+          groups.map((g) => getGroupGoals(g.id).then((gl) => ({ group: g, goals: gl.filter((goal) => !goal.endDate || goal.endDate >= today) })))
+        );
+        const cards: GroupGoalCard[] = [];
+        for (const { group, goals } of goalsPerGroup) {
+          for (const goal of goals) {
+            let current = 0, pct = 0;
+            if (goal.type === 'group_workouts') {
+              const members = await getPublicUsers(group.memberUids);
+              current = members.reduce((s, m) => s + (m.totalWorkouts || 0), 0);
+              pct = Math.min(100, Math.round((current / goal.targetValue) * 100));
+            } else if (goal.type === 'individual_workouts') {
+              current = sess.length;
+              pct = Math.min(100, Math.round((current / goal.targetValue) * 100));
+            }
+            cards.push({ groupId: group.id, groupName: group.name, goal, current, pct });
+          }
+        }
+        setGroupGoalCards(cards);
+      } catch { /* non-critical */ }
     }).catch(() => setLoadingData(false));
   }, [user]);
 
@@ -209,6 +244,47 @@ export default function DashboardPage() {
                 <div className="h-full bg-emerald-500 rounded-full transition-all" style={{ width: `${musculoProgress()}%` }} />
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Group goals */}
+      {groupGoalCards.length > 0 && (
+        <div className="mb-4">
+          <h2 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-2 px-1">Desafios em grupo</h2>
+          <div className="space-y-2">
+            {groupGoalCards.map((card) => {
+              const typeIcon = card.goal.type === 'group_workouts' ? '🏋️' : card.goal.type === 'individual_workouts' ? '🎯' : '📋';
+              return (
+                <Link
+                  key={`${card.groupId}-${card.goal.id}`}
+                  href={`/social/grupos/${card.groupId}`}
+                  className="block bg-zinc-900 border border-zinc-800 hover:border-zinc-700 rounded-2xl p-4 transition-all active:scale-[0.98]"
+                >
+                  <div className="flex items-center gap-2 mb-2">
+                    <span className="text-base">{typeIcon}</span>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold text-zinc-100 truncate">{card.goal.title}</p>
+                      <p className="text-xs text-zinc-500">{card.groupName}</p>
+                    </div>
+                    <div className="flex items-center gap-1 flex-shrink-0">
+                      <span className="text-xs font-bold text-emerald-400">{card.pct}%</span>
+                      <svg className="w-3.5 h-3.5 text-zinc-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><polyline points="9 18 15 12 9 6"/></svg>
+                    </div>
+                  </div>
+                  <div className="h-1.5 bg-zinc-800 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all ${card.pct >= 100 ? 'bg-emerald-400' : 'bg-emerald-600'}`}
+                      style={{ width: `${card.pct}%` }}
+                    />
+                  </div>
+                  <div className="flex justify-between text-xs text-zinc-600 mt-1">
+                    <span>{card.goal.type !== 'custom' ? `${card.current} / ${card.goal.targetValue} ${card.goal.unit}` : card.goal.unit}</span>
+                    {card.goal.endDate && <span>até {card.goal.endDate}</span>}
+                  </div>
+                </Link>
+              );
+            })}
           </div>
         </div>
       )}
