@@ -72,8 +72,8 @@ export default function OnboardingPage() {
   // Step 0: Language selection
   if (step === 0) {
     return (
-      <div className="flex flex-col min-h-screen bg-zinc-950 px-6 py-12">
-        <div className="max-w-sm mx-auto w-full flex-1 flex flex-col">
+      <div className="min-h-screen bg-zinc-950 px-6 py-12">
+        <div className="max-w-sm mx-auto w-full">
           {progressBar(1)}
           <div className="mb-8">
             <div className="text-4xl mb-3">🌍</div>
@@ -97,14 +97,12 @@ export default function OnboardingPage() {
               </button>
             ))}
           </div>
-          <div className="mt-auto">
-            <button
-              onClick={() => setStep(1)}
-              className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-4 rounded-2xl transition-colors"
-            >
-              {t.onboarding.stepLang.next}
-            </button>
-          </div>
+          <button
+            onClick={() => setStep(1)}
+            className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-4 rounded-2xl transition-colors"
+          >
+            {t.onboarding.stepLang.next}
+          </button>
         </div>
       </div>
     );
@@ -137,8 +135,8 @@ export default function OnboardingPage() {
   // Step 2: Training days
   if (step === 2) {
     return (
-      <div className="flex flex-col min-h-screen bg-zinc-950 px-6 py-12">
-        <div className="max-w-sm mx-auto w-full flex-1 flex flex-col">
+      <div className="min-h-screen bg-zinc-950 px-6 py-12">
+        <div className="max-w-sm mx-auto w-full">
           {progressBar(3)}
           <div className="mb-8">
             <h1 className="text-2xl font-bold text-zinc-100">{t.onboarding.stepDays.title}</h1>
@@ -151,7 +149,7 @@ export default function OnboardingPage() {
                 <button
                   key={i}
                   onClick={() => toggleDay(i)}
-                  className={`flex flex-col items-center py-3 rounded-xl border transition-all ${
+                  className={`flex flex-col items-center py-4 rounded-xl border transition-all ${
                     selected ? 'bg-emerald-500/15 border-emerald-500 text-emerald-400' : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:border-zinc-700'
                   }`}
                 >
@@ -162,11 +160,11 @@ export default function OnboardingPage() {
             })}
           </div>
           {selectedDays.size > 0 && (
-            <p className="text-center text-sm text-zinc-400 mb-4">{t.onboarding.stepDays.daysCount(selectedDays.size)}</p>
+            <p className="text-center text-sm text-zinc-400 mb-6">{t.onboarding.stepDays.daysCount(selectedDays.size)}</p>
           )}
-          <div className="mt-auto flex gap-3">
-            <button onClick={() => setStep(1)} className="flex-1 py-3 rounded-2xl border border-zinc-700 text-zinc-400 text-sm hover:border-zinc-600 transition-colors">{t.onboarding.stepDays.back}</button>
-            <button onClick={() => setStep(3)} className="flex-1 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm transition-colors">
+          <div className="flex gap-3 mt-8">
+            <button onClick={() => setStep(1)} className="flex-1 py-4 rounded-2xl border border-zinc-700 text-zinc-400 text-sm hover:border-zinc-600 transition-colors">{t.onboarding.stepDays.back}</button>
+            <button onClick={() => setStep(3)} className="flex-1 py-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm transition-colors">
               {selectedDays.size > 0 ? t.onboarding.stepDays.finish : t.onboarding.stepDays.skip}
             </button>
           </div>
@@ -177,8 +175,8 @@ export default function OnboardingPage() {
 
   // Step 1: Goals
   return (
-    <div className="flex flex-col min-h-screen bg-zinc-950 px-6 py-12">
-      <div className="max-w-sm mx-auto w-full flex-1 flex flex-col">
+    <div className="min-h-screen bg-zinc-950 px-6 py-12">
+      <div className="max-w-sm mx-auto w-full">
         {progressBar(2)}
         <div className="mb-8">
           <div className="text-4xl mb-3">👋</div>
@@ -204,7 +202,7 @@ export default function OnboardingPage() {
               className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:border-emerald-500 transition-colors" />
           </div>
         </div>
-        <div className="mt-auto space-y-3">
+        <div className="space-y-3">
           <button onClick={() => setStep(2)} className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-4 rounded-2xl transition-colors">
             {t.onboarding.stepGoals.next}
           </button>
