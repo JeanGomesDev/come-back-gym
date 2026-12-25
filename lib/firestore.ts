@@ -137,6 +137,8 @@ export async function resetWeightHistory(uid: string): Promise<void> {
 export async function resetWorkoutSessions(uid: string): Promise<void> {
   const snap = await getDocs(collection(db, 'users', uid, 'sessions'));
   await Promise.all(snap.docs.map((d) => deleteDoc(d.ref)));
+  // Also zero the public workout counter
+  await setDoc(doc(db, 'publicUsers', uid), { totalWorkouts: 0 }, { merge: true });
 }
 
 // ─── Social ────────────────────────────────────────────────────────────────
