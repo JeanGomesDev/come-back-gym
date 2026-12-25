@@ -176,6 +176,20 @@ export interface FriendEntry {
   addedAt: string;
 }
 
+export interface FriendRequest {
+  id: string;
+  fromUid: string;
+  fromName: string;
+  fromPhoto: string | null;
+  fromEmail: string;
+  toUid: string;
+  toName: string;
+  toPhoto: string | null;
+  toEmail: string;
+  status: 'pending' | 'accepted';
+  createdAt: string;
+}
+
 export async function getFriends(uid: string): Promise<FriendEntry[]> {
   const snap = await getDocs(collection(db, 'users', uid, 'friends'));
   return snap.docs.map((d) => d.data() as FriendEntry);
@@ -190,6 +204,91 @@ export async function addFriend(uid: string, friend: Omit<FriendEntry, 'addedAt'
 
 export async function removeFriend(uid: string, friendUid: string): Promise<void> {
   await deleteDoc(doc(db, 'users', uid, 'friends', friendUid));
+}
+
+// ─── Friend Requests ────────────────────────────────────────────────────────
+
+export async function sendFriendRequest(
+  fromUid: string,
+  fromProfile: { displayName: string | null; photoURL: string | null; email: string },
+  toProfile: PublicUserProfile
+): Promise<void> {
+  // Avoid duplicate pending requests
+  const existing = await getDocs(query(
+    collection(db, 'friendRequests'),
+    where('fromUid', '==', fromUid),
+    where('toUid', '==', toProfile.uid),
+  ));
+  if (!existing.empty) return;
+  await addDoc(collection(db, 'friendRequests'), {
+    fromUid,
+    fromName: fromProfile.displayName || fromProfile.email.split('@')[0],
+    fromPhoto: fromProfile.photoURL ?? null,
+    fromEmail: fromProfile.email,
+    toUid: toProfile.uid,
+    toName: toProfile.displayName || toProfile.email.split('@')[0],
+    toPhoto: toProfile.photoURL ?? null,
+    toEmail: toProfile.email,
+    status: 'pending',
+    createdAt: new Date().toISOString(),
+  });
+}
+
+export async function getPendingRequests(toUid: string): Promise<FriendRequest[]> {
+  const snap = await getDocs(query(
+    collection(db, 'friendRequests'),
+    where('toUid', '==', toUid),
+    where('status', '==', 'pending')
+  ));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() } as FriendRequest));
+}
+
+export async function getSentPendingRequests(fromUid: string): Promise<string[]> {
+  const snap = await getDocs(query(
+    collection(db, 'friendRequests'),
+    where('fromUid', '==', fromUid),
+    where('status', '==', 'pending')
+  ));
+  return snap.docs.map((d) => (d.data() as FriendRequest).toUid);
+}
+
+// Called by the receiver (toUid) to accept
+export async function acceptFriendRequest(request: FriendRequest): Promise<void> {
+  // toUid (acceptor) adds fromUid to their own friends — allowed by rules
+  await setDoc(doc(db, 'users', request.toUid, 'friends', request.fromUid), {
+    uid: request.fromUid,
+    displayName: request.fromName,
+    photoURL: request.fromPhoto,
+    email: request.fromEmail,
+    addedAt: new Date().toISOString().split('T')[0],
+  });
+  // Mark as accepted so fromUid can process it on next load
+  await updateDoc(doc(db, 'friendRequests', request.id), { status: 'accepted' });
+}
+
+// Called by the original sender (fromUid) on app load to finalize mutual friendship
+export async function processAcceptedRequests(fromUid: string): Promise<void> {
+  const snap = await getDocs(query(
+    collection(db, 'friendRequests'),
+    where('fromUid', '==', fromUid),
+    where('status', '==', 'accepted')
+  ));
+  await Promise.all(snap.docs.map(async (d) => {
+    const req = d.data() as FriendRequest;
+    // fromUid adds toUid to their own friends — allowed
+    await setDoc(doc(db, 'users', fromUid, 'friends', req.toUid), {
+      uid: req.toUid,
+      displayName: req.toName,
+      photoURL: req.toPhoto,
+      email: req.toEmail,
+      addedAt: new Date().toISOString().split('T')[0],
+    });
+    await deleteDoc(doc(db, 'friendRequests', d.id));
+  }));
+}
+
+export async function declineFriendRequest(requestId: string): Promise<void> {
+  await deleteDoc(doc(db, 'friendRequests', requestId));
 }
 
 
