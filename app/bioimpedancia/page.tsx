@@ -1,7 +1,19 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { getBioimpedancia, saveBioimpedancia, deleteBioimpedancia, getUserProfile, updateUserProfile } from '@/lib/firestore';
+/*
+ * Firebase Storage rules required for progress photos:
+ *
+ * rules_version = '2';
+ * service firebase.storage {
+ *   match /b/{bucket}/o {
+ *     match /photos/{userId}/{allPaths=**} {
+ *       allow read, write: if request.auth != null && request.auth.uid == userId;
+ *     }
+ *   }
+ * }
+ */
+import { getBioimpedancia, saveBioimpedancia, deleteBioimpedancia, getUserProfile, updateUserProfile, uploadBioPhoto, getSmartGoals, saveSmartGoals, SmartGoals } from '@/lib/firestore';
 import { useAuth } from '@/lib/auth-context';
 import { useLanguage } from '@/lib/language-context';
 import { BioimpedanciaEntry } from '@/lib/types';
@@ -114,6 +126,15 @@ export default function BioimpedanciaPage() {
   const [sexoInput, setSexoInput] = useState<Sexo>('');
   const [savingProfile, setSavingProfile] = useState(false);
   const [profilePrompt, setProfilePrompt] = useState(false);
+  const [smartGoalsData, setSmartGoalsData] = useState<SmartGoals | null>(null);
+  const [reviewToast, setReviewToast] = useState('');
+
+  type PhotoAngle = 'front' | 'back' | 'sideLeft' | 'sideRight';
+  const PHOTO_LABELS: Record<PhotoAngle, string> = { front: 'Frente', back: 'Costas', sideLeft: 'Lado D', sideRight: 'Lado E' };
+  const PHOTO_ANGLES: PhotoAngle[] = ['front', 'back', 'sideLeft', 'sideRight'];
+  const [formPhotoFiles, setFormPhotoFiles] = useState<Partial<Record<PhotoAngle, File>>>({});
+  const [formPhotoUrls, setFormPhotoUrls] = useState<Partial<Record<PhotoAngle, string>>>({});
+  const [uploadingPhotos, setUploadingPhotos] = useState(false);
 
   const BIO_FIELDS: BioField[] = [
     { key: 'peso', label: t.bio.fields.peso, unit: t.bio.units.peso },
@@ -134,8 +155,9 @@ export default function BioimpedanciaPage() {
   useEffect(() => {
     if (!user) return;
     setLoadingData(true);
-    Promise.all([getBioimpedancia(user.uid), getUserProfile(user.uid)]).then(([data, profile]) => {
+    Promise.all([getBioimpedancia(user.uid), getUserProfile(user.uid), getSmartGoals(user.uid)]).then(([data, profile, sg]) => {
       setEntries(data);
+      setSmartGoalsData(sg);
       if (profile.altura) {
         setAltura(profile.altura);
         setAlturaInput(String(profile.altura));
@@ -180,28 +202,93 @@ export default function BioimpedanciaPage() {
   function openNew() {
     setEditingDate(null);
     setForm({ ...(latest ?? {}), date: new Date().toISOString().split('T')[0] });
+    setFormPhotoFiles({});
+    setFormPhotoUrls({});
     setShowForm(true);
   }
 
   function openEdit(entry: BioimpedanciaEntry) {
     setEditingDate(entry.date);
     setForm({ ...entry });
+    setFormPhotoFiles({});
+    setFormPhotoUrls(entry.photos ?? {});
     setShowForm(true);
   }
 
   async function handleSave() {
     if (!form.peso || !user || !form.date) return;
-    const entry = { ...form } as BioimpedanciaEntry;
+
+    // Upload any new photos
+    let photos: BioimpedanciaEntry['photos'] = { ...formPhotoUrls };
+    const hasNewFiles = Object.values(formPhotoFiles).some(Boolean);
+    if (hasNewFiles) {
+      setUploadingPhotos(true);
+      for (const angle of PHOTO_ANGLES) {
+        const file = formPhotoFiles[angle];
+        if (file) {
+          try {
+            const url = await uploadBioPhoto(user.uid, form.date, angle, file);
+            photos = { ...photos, [angle]: url };
+          } catch {
+            // ignore upload errors — save entry without that photo
+          }
+        }
+      }
+      setUploadingPhotos(false);
+    }
+
+    const entry: BioimpedanciaEntry = {
+      ...form as BioimpedanciaEntry,
+      ...(Object.keys(photos).length > 0 ? { photos } : {}),
+    };
+
     if (editingDate && editingDate !== form.date) {
       await deleteBioimpedancia(user.uid, editingDate);
     }
     await saveBioimpedancia(user.uid, entry);
-    setEntries((prev) => {
-      const updated = prev.filter((e) => e.date !== entry.date && e.date !== editingDate);
-      return [...updated, entry].sort((a, b) => a.date.localeCompare(b.date));
-    });
+
+    const updatedEntries = [...entries.filter((e) => e.date !== entry.date && e.date !== editingDate), entry]
+      .sort((a, b) => a.date.localeCompare(b.date));
+    setEntries(updatedEntries);
+
+    // Smart goal review: check every 2 new bios since setup
+    const sg = smartGoalsData;
+    if (sg?.setupComplete && updatedEntries.length - sg.bioCountAtSetup >= 2) {
+      const lastTwo = updatedEntries.slice(-2);
+      const days = (new Date(lastTwo[1].date).getTime() - new Date(lastTwo[0].date).getTime()) / 86400000;
+      const weeks = days / 7;
+      const actualWeeklyLoss = weeks > 0 ? (lastTwo[0].peso - lastTwo[1].peso) / weeks : 0;
+      const expectedWeeklyLoss = sg.weeklyWorkouts <= 2 ? 0.25 : sg.weeklyWorkouts <= 4 ? 0.5 : 0.7;
+
+      let result: SmartGoals['lastReviewResult'];
+      let tip: string;
+      if (actualWeeklyLoss >= expectedWeeklyLoss * 1.2) { result = 'ahead'; tip = 'Excelente ritmo! Meta pode ser atingida antes do previsto.'; }
+      else if (actualWeeklyLoss >= expectedWeeklyLoss * 0.8) { result = 'on_track'; tip = 'Você está no ritmo certo para atingir a meta.'; }
+      else if (actualWeeklyLoss >= expectedWeeklyLoss * 0.4) { result = 'slightly_behind'; tip = 'Ritmo um pouco abaixo do esperado. Considere adicionar um cardio por semana.'; }
+      else { result = 'behind'; tip = 'Progresso abaixo do esperado. Sugerimos aumentar a frequência de treino ou rever a dieta.'; }
+
+      const remainingWeight = Math.max(0, lastTwo[1].peso - sg.targetWeight);
+      const rateToUse = actualWeeklyLoss > 0 ? actualWeeklyLoss : expectedWeeklyLoss;
+      const newEstimatedWeeks = remainingWeight > 0 ? Math.ceil(remainingWeight / rateToUse) : 0;
+
+      const updatedSg: SmartGoals = {
+        ...sg,
+        lastReviewDate: new Date().toISOString().split('T')[0],
+        lastReviewBioCount: updatedEntries.length,
+        lastReviewResult: result,
+        lastReviewTip: tip,
+        estimatedWeeks: newEstimatedWeeks || sg.estimatedWeeks,
+      };
+      await saveSmartGoals(user.uid, updatedSg);
+      setSmartGoalsData(updatedSg);
+      setReviewToast(`Metas revisadas! ${tip}`);
+      setTimeout(() => setReviewToast(''), 4000);
+    }
+
     setSaved(true);
     setForm({ date: new Date().toISOString().split('T')[0] });
+    setFormPhotoFiles({});
+    setFormPhotoUrls({});
     setShowForm(false);
     setEditingDate(null);
     setTimeout(() => setSaved(false), 2000);
@@ -209,6 +296,12 @@ export default function BioimpedanciaPage() {
 
   return (
     <div>
+      {/* Smart goal review toast */}
+      {reviewToast && (
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-zinc-800 border border-emerald-700 text-emerald-300 text-xs rounded-2xl px-4 py-3 shadow-lg max-w-xs text-center">
+          {reviewToast}
+        </div>
+      )}
       <h1 className="text-2xl font-bold text-zinc-100 mb-1">{t.bio.title}</h1>
       {latest && (
         <p className="text-zinc-500 text-sm mb-4">
@@ -281,7 +374,7 @@ export default function BioimpedanciaPage() {
       {latest && (
         <div className="bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden mb-4">
           {BIO_FIELDS.map(({ key, label, unit }) => {
-            const val = latest[key];
+            const val = latest[key] as number | string | undefined;
             const d = diff(key);
             const status = getBioStatus(key as string, val as number, altura, sexo);
             return (
@@ -326,6 +419,49 @@ export default function BioimpedanciaPage() {
               className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-emerald-500"
             />
           </div>
+
+          {/* Progress photos */}
+          <div className="mb-4">
+            <p className="text-xs text-zinc-500 mb-2">Fotos de evolução (opcional)</p>
+            <div className="grid grid-cols-2 gap-2">
+              {PHOTO_ANGLES.map((angle) => {
+                const url = formPhotoUrls[angle];
+                const label = PHOTO_LABELS[angle];
+                return (
+                  <div key={angle} className="relative">
+                    {url ? (
+                      <div className="relative w-full aspect-square rounded-xl overflow-hidden bg-zinc-800">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={url} alt={label} className="w-full h-full object-cover" />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFormPhotoUrls((p) => { const n = { ...p }; delete n[angle]; return n; });
+                            setFormPhotoFiles((p) => { const n = { ...p }; delete n[angle]; return n; });
+                          }}
+                          className="absolute top-1 right-1 w-6 h-6 bg-black/60 rounded-full text-white text-xs flex items-center justify-center"
+                        >✕</button>
+                        <span className="absolute bottom-1 left-0 right-0 text-center text-xs text-white/80">{label}</span>
+                      </div>
+                    ) : (
+                      <label className="flex flex-col items-center justify-center w-full aspect-square rounded-xl bg-zinc-800 border border-zinc-700 cursor-pointer hover:border-zinc-600 transition-colors">
+                        <svg className="w-6 h-6 text-zinc-500 mb-1" fill="none" stroke="currentColor" strokeWidth="1.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" /><path strokeLinecap="round" strokeLinejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z" /></svg>
+                        <span className="text-xs text-zinc-500">{label}</span>
+                        <input type="file" accept="image/*" className="hidden" onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          setFormPhotoFiles((p) => ({ ...p, [angle]: file }));
+                          const previewUrl = URL.createObjectURL(file);
+                          setFormPhotoUrls((p) => ({ ...p, [angle]: previewUrl }));
+                        }} />
+                      </label>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="grid grid-cols-2 gap-3 mb-4">
             {BIO_FIELDS.map(({ key, label, unit }) => (
               <div key={key}>
@@ -344,9 +480,10 @@ export default function BioimpedanciaPage() {
           </div>
           <button
             onClick={handleSave}
-            className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-3 rounded-xl transition-colors"
+            disabled={uploadingPhotos}
+            className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-semibold py-3 rounded-xl transition-colors"
           >
-            {saved ? t.bio.saved : t.bio.save}
+            {uploadingPhotos ? 'Enviando fotos…' : saved ? t.bio.saved : t.bio.save}
           </button>
         </div>
       )}
@@ -364,6 +501,9 @@ export default function BioimpedanciaPage() {
                   </p>
                   <p className="text-xs text-zinc-500">
                     {entry.gorduraCorporal}% {t.bio.fatLabel} · {entry.massaMuscular}kg {t.bio.muscleLabel}
+                    {entry.photos && Object.values(entry.photos).filter(Boolean).length > 0 && (
+                      <span className="ml-1">· 📷 {Object.values(entry.photos).filter(Boolean).length}</span>
+                    )}
                   </p>
                 </div>
                 <div className="flex items-center gap-3">
