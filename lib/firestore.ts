@@ -1,6 +1,5 @@
 import { collection, doc, getDoc, getDocs, setDoc, deleteDoc, query, orderBy, where, limit, addDoc, updateDoc, arrayUnion, arrayRemove, increment, onSnapshot } from 'firebase/firestore';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { db, storage } from './firebase';
+import { db } from './firebase';
 import { WorkoutPlan, WorkoutSession, BodyMeasurement, BioimpedanciaEntry, WeightEntry } from './types';
 
 export interface UserProfile {
@@ -436,19 +435,6 @@ export async function getSmartGoals(uid: string): Promise<SmartGoals | null> {
 
 export async function saveSmartGoals(uid: string, goals: SmartGoals): Promise<void> {
   await setDoc(doc(db, 'users', uid, 'meta', 'smartGoals'), goals);
-}
-
-// ─── Progress photos ────────────────────────────────────────────────────────
-
-export async function uploadBioPhoto(
-  uid: string,
-  date: string,
-  angle: 'front' | 'back' | 'sideLeft' | 'sideRight',
-  file: File
-): Promise<string> {
-  const storageRef = ref(storage, `photos/${uid}/bio/${date}/${angle}`);
-  await uploadBytes(storageRef, file);
-  return getDownloadURL(storageRef);
 }
 
 // ─── Clear all ─────────────────────────────────────────────────────────────
