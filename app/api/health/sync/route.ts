@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAdminDb } from '@/lib/firebase-admin';
 
 export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
 
 export async function POST(req: NextRequest) {
   // --- Auth ---
@@ -11,6 +11,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Missing API key' }, { status: 401 });
   }
 
+  // Dynamic import — firebase-admin only loads at runtime, never during build
+  const { getAdminDb } = await import('@/lib/firebase-admin');
   const adminDb = getAdminDb();
 
   // Look up uid from apiKey
@@ -31,7 +33,6 @@ export async function POST(req: NextRequest) {
   const today = new Date().toISOString().split('T')[0];
   const date = typeof body.date === 'string' ? body.date : today;
 
-  // Build entry — only include numeric fields that are present
   const entry: Record<string, unknown> = { date };
   const numFields = [
     'peso', 'imc', 'gorduraCorporal', 'gorduraSubcutanea', 'gorduraVisceral',
