@@ -27,6 +27,14 @@ export default function SocialPage() {
   const [sentUids, setSentUids] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
 
+  // Toast
+  const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
+
+  function showToast(msg: string, ok: boolean) {
+    setToast({ msg, ok });
+    setTimeout(() => setToast(null), 3500);
+  }
+
   // Add friend sheet
   const [addFriendOpen, setAddFriendOpen] = useState(false);
   const [emailSearch, setEmailSearch] = useState('');
@@ -73,14 +81,31 @@ export default function SocialPage() {
   async function handleSendRequest(p: PublicUserProfile) {
     if (!user) return;
     setSendingUid(p.uid);
-    await sendFriendRequest(user.uid, {
-      displayName: user.displayName,
-      photoURL: user.photoURL,
-      email: user.email!,
-    }, p);
-    setSentUids((prev) => new Set([...prev, p.uid]));
-    setSentNow((prev) => new Set([...prev, p.uid]));
-    setSendingUid(null);
+    try {
+      await sendFriendRequest(user.uid, {
+        displayName: user.displayName,
+        photoURL: user.photoURL,
+        email: user.email!,
+      }, p);
+      setSentUids((prev) => new Set([...prev, p.uid]));
+      setSentNow((prev) => new Set([...prev, p.uid]));
+      closeAddFriend();
+      showToast(
+        isPt
+          ? `Solicitação enviada para ${p.displayName || p.email.split('@')[0]}! Aguarde a confirmação.`
+          : `Request sent to ${p.displayName || p.email.split('@')[0]}! Waiting for confirmation.`,
+        true
+      );
+    } catch {
+      showToast(
+        isPt
+          ? 'Erro ao enviar solicitação. Verifique sua conexão e tente novamente.'
+          : 'Error sending request. Check your connection and try again.',
+        false
+      );
+    } finally {
+      setSendingUid(null);
+    }
   }
 
   async function handleAcceptRequest(req: FriendRequest) {
@@ -144,6 +169,18 @@ export default function SocialPage() {
 
   return (
     <div className="pb-6">
+      {/* Toast */}
+      {toast && (
+        <div className={`fixed top-4 left-4 right-4 z-[100] flex items-start gap-3 px-4 py-3.5 rounded-2xl shadow-xl animate-in slide-in-from-top-4 duration-300 ${toast.ok ? 'bg-emerald-600' : 'bg-red-600'}`}>
+          <span className="text-white mt-0.5 flex-shrink-0">
+            {toast.ok
+              ? <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><polyline points="20 6 9 17 4 12"/></svg>
+              : <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            }
+          </span>
+          <p className="text-white text-sm font-medium leading-snug">{toast.msg}</p>
+        </div>
+      )}
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
@@ -351,7 +388,14 @@ export default function SocialPage() {
       {addFriendOpen && (
         <>
           <div className="fixed inset-0 bg-black/70 z-40 backdrop-blur-sm" onClick={closeAddFriend} />
-          <div className="fixed bottom-0 left-0 right-0 z-50 animate-in slide-in-from-bottom-4 duration-200" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+          <div
+            className="fixed bottom-0 left-0 right-0 z-50 animate-in slide-in-from-bottom-4 duration-200"
+            style={{
+              paddingBottom: 'env(safe-area-inset-bottom)',
+              paddingLeft: 'env(safe-area-inset-left)',
+              paddingRight: 'env(safe-area-inset-right)',
+            }}
+          >
             <div className="max-w-2xl mx-auto bg-zinc-900 border-t border-zinc-700/60 rounded-t-3xl overflow-hidden shadow-2xl max-h-[90dvh] flex flex-col">
               <div className="flex justify-center pt-3 pb-1"><div className="w-10 h-1 bg-zinc-700 rounded-full" /></div>
               <div className="px-5 py-4 border-b border-zinc-800">
@@ -431,7 +475,14 @@ export default function SocialPage() {
       {createGroupOpen && (
         <>
           <div className="fixed inset-0 bg-black/70 z-40 backdrop-blur-sm" onClick={() => setCreateGroupOpen(false)} />
-          <div className="fixed bottom-0 left-0 right-0 z-50 animate-in slide-in-from-bottom-4 duration-200" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+          <div
+            className="fixed bottom-0 left-0 right-0 z-50 animate-in slide-in-from-bottom-4 duration-200"
+            style={{
+              paddingBottom: 'env(safe-area-inset-bottom)',
+              paddingLeft: 'env(safe-area-inset-left)',
+              paddingRight: 'env(safe-area-inset-right)',
+            }}
+          >
             <div className="max-w-2xl mx-auto bg-zinc-900 border-t border-zinc-700/60 rounded-t-3xl overflow-hidden shadow-2xl max-h-[90dvh] flex flex-col">
               <div className="flex justify-center pt-3 pb-1 flex-shrink-0"><div className="w-10 h-1 bg-zinc-700 rounded-full" /></div>
               <div className="px-5 py-4 border-b border-zinc-800 flex-shrink-0">
