@@ -10,6 +10,8 @@ export interface UserProfile {
   onboardingCompleted?: boolean;
   language?: 'pt' | 'en';
   planOffset?: number;
+  altura?: number;
+  sexo?: 'M' | 'F' | '';
 }
 
 const DEFAULT_PROFILE: UserProfile = {
@@ -87,6 +89,10 @@ export async function getBioimpedancia(uid: string): Promise<BioimpedanciaEntry[
 
 export async function saveBioimpedancia(uid: string, b: BioimpedanciaEntry): Promise<void> {
   await setDoc(doc(db, 'users', uid, 'bioimpedancia', b.date), b);
+}
+
+export async function deleteBioimpedancia(uid: string, date: string): Promise<void> {
+  await deleteDoc(doc(db, 'users', uid, 'bioimpedancia', date));
 }
 
 export async function getWeightHistory(uid: string): Promise<WeightEntry[]> {
