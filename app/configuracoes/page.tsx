@@ -264,18 +264,18 @@ export default function ConfiguracoesPage() {
             </div>
           ) : (
             <div className="space-y-2">
-              <div className="flex gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 <input
                   type="number"
                   placeholder={isPt ? 'Altura (cm)' : 'Height (cm)'}
                   value={alturaVal}
                   onChange={(e) => setAlturaVal(e.target.value)}
-                  className="flex-1 bg-zinc-800 border border-zinc-700 rounded-xl px-3 py-2.5 text-sm text-zinc-100 focus:outline-none focus:border-emerald-500"
+                  className="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-3 py-2.5 text-sm text-zinc-100 focus:outline-none focus:border-emerald-500"
                 />
                 <select
                   value={sexoVal}
                   onChange={(e) => setSexoVal(e.target.value as 'M' | 'F' | '')}
-                  className="bg-zinc-800 border border-zinc-700 rounded-xl px-3 py-2.5 text-sm text-zinc-100 focus:outline-none focus:border-emerald-500"
+                  className="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-3 py-2.5 text-sm text-zinc-100 focus:outline-none focus:border-emerald-500"
                 >
                   <option value="">{isPt ? 'Sexo' : 'Sex'}</option>
                   <option value="F">{isPt ? 'Feminino' : 'Female'}</option>
