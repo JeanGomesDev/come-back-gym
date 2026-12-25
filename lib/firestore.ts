@@ -81,6 +81,10 @@ export async function saveMeasurement(uid: string, m: BodyMeasurement): Promise<
   await setDoc(doc(db, 'users', uid, 'measurements', m.date), m);
 }
 
+export async function deleteMeasurement(uid: string, date: string): Promise<void> {
+  await deleteDoc(doc(db, 'users', uid, 'measurements', date));
+}
+
 export async function getBioimpedancia(uid: string): Promise<BioimpedanciaEntry[]> {
   const q = query(collection(db, 'users', uid, 'bioimpedancia'), orderBy('date'));
   const snap = await getDocs(q);
