@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { adminDb } from '@/lib/firebase-admin';
+import { getAdminDb } from '@/lib/firebase-admin';
+
+export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
   // --- Auth ---
@@ -8,6 +10,8 @@ export async function POST(req: NextRequest) {
   if (!apiKey) {
     return NextResponse.json({ error: 'Missing API key' }, { status: 401 });
   }
+
+  const adminDb = getAdminDb();
 
   // Look up uid from apiKey
   const keyDoc = await adminDb.collection('integrationKeys').doc(apiKey).get();
