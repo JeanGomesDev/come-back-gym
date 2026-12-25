@@ -12,6 +12,7 @@ export interface UserProfile {
   planOffset?: number;
   altura?: number;
   sexo?: 'M' | 'F' | '';
+  starredMeasurements?: string[];
 }
 
 const DEFAULT_PROFILE: UserProfile = {
