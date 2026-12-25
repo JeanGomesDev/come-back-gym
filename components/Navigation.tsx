@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { useLanguage } from '@/lib/language-context';
-import { clearUserData, getPendingRequests } from '@/lib/firestore';
+import { clearUserData, subscribePendingRequests } from '@/lib/firestore';
 
 function IconDumbbell({ className }: { className?: string }) {
   return (
@@ -117,7 +117,8 @@ export default function Navigation() {
 
   useEffect(() => {
     if (!user) return;
-    getPendingRequests(user.uid).then((reqs) => setPendingCount(reqs.length)).catch(() => {});
+    const unsubscribe = subscribePendingRequests(user.uid, (reqs) => setPendingCount(reqs.length));
+    return unsubscribe;
   }, [user]);
 
   const NAV_ITEMS = [
