@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, LineChart, Line, CartesianGrid } from 'recharts';
 import { getUserProfile, getWorkoutSessions, getWeightHistory, saveWeightEntry, UserProfile } from '@/lib/firestore';
@@ -35,7 +35,7 @@ export default function DashboardPage() {
   const [newWeight, setNewWeight] = useState('');
   const [weightSaved, setWeightSaved] = useState(false);
 
-  useEffect(() => {
+  const loadData = useCallback(() => {
     if (!user) return;
     setLoadingData(true);
     Promise.all([
@@ -49,6 +49,15 @@ export default function DashboardPage() {
       setLoadingData(false);
     }).catch(() => setLoadingData(false));
   }, [user]);
+
+  useEffect(() => { loadData(); }, [loadData]);
+
+  // Refetch when the tab becomes visible again (user switches back from configurações)
+  useEffect(() => {
+    const handleVisibility = () => { if (document.visibilityState === 'visible') loadData(); };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [loadData]);
 
   async function handleAddWeight() {
     if (!newWeight || !user) return;
@@ -69,7 +78,8 @@ export default function DashboardPage() {
 
   const totalWorkouts = sessions.length;
   const goal = profile.goalWorkouts;
-  const progress = Math.min((totalWorkouts / goal) * 100, 100);
+  const hasGoal = goal > 0;
+  const progress = hasGoal ? Math.min((totalWorkouts / goal) * 100, 100) : 0;
   const lastWeight = weightHistory.length > 0 ? weightHistory[weightHistory.length - 1].weight : null;
   const firstName = user?.displayName?.split(' ')[0] ?? 'Você';
 
@@ -122,25 +132,39 @@ export default function DashboardPage() {
 
       {/* Main goal */}
       <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 mb-4">
-        <div className="flex justify-between items-center mb-2">
-          <p className="text-sm font-semibold text-zinc-300">{t.dashboard.goalCard.title}</p>
-          <p className="text-sm font-bold text-emerald-400">{totalWorkouts}/{goal}</p>
-        </div>
-        <div className="h-3 bg-zinc-800 rounded-full overflow-hidden mb-2">
-          <div className="h-full bg-gradient-to-r from-emerald-600 to-emerald-400 rounded-full transition-all" style={{ width: `${progress}%` }} />
-        </div>
-        <div className="flex justify-between text-xs text-zinc-500">
-          <span>{remaining > 0 ? t.dashboard.goalCard.remaining(remaining) : t.dashboard.goalCard.goalReached}</span>
-          <span>{t.dashboard.goalCard.daysLeft(daysLeft, new Date(profile.endDate).toLocaleDateString(t.dashboard.locale, { day: '2-digit', month: 'short' }))}</span>
-        </div>
-        {daysLeft > 0 && remaining > 0 && (
-          <p className="text-xs text-zinc-600 mt-2">{t.dashboard.goalCard.pace((remaining / (daysLeft / 7)).toFixed(1))}</p>
+        {!hasGoal ? (
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm font-semibold text-zinc-300">{t.dashboard.goalCard.title}</p>
+              <p className="text-xs text-zinc-500 mt-1">Meta não definida</p>
+            </div>
+            <Link href="/metas" className="text-xs text-emerald-400 border border-emerald-800 px-3 py-1.5 rounded-xl hover:bg-emerald-500/10 transition-colors">
+              Definir meta
+            </Link>
+          </div>
+        ) : (
+          <>
+            <div className="flex justify-between items-center mb-2">
+              <p className="text-sm font-semibold text-zinc-300">{t.dashboard.goalCard.title}</p>
+              <p className="text-sm font-bold text-emerald-400">{totalWorkouts}/{goal}</p>
+            </div>
+            <div className="h-3 bg-zinc-800 rounded-full overflow-hidden mb-2">
+              <div className="h-full bg-gradient-to-r from-emerald-600 to-emerald-400 rounded-full transition-all" style={{ width: `${progress}%` }} />
+            </div>
+            <div className="flex justify-between text-xs text-zinc-500">
+              <span>{remaining > 0 ? t.dashboard.goalCard.remaining(remaining) : t.dashboard.goalCard.goalReached}</span>
+              <span>{t.dashboard.goalCard.daysLeft(daysLeft, new Date(profile.endDate).toLocaleDateString(t.dashboard.locale, { day: '2-digit', month: 'short' }))}</span>
+            </div>
+            {daysLeft > 0 && remaining > 0 && (
+              <p className="text-xs text-zinc-600 mt-2">{t.dashboard.goalCard.pace((remaining / (daysLeft / 7)).toFixed(1))}</p>
+            )}
+          </>
         )}
       </div>
 
       {/* Stats grid */}
       <div className="grid grid-cols-2 gap-3 mb-4">
-        <StatCard label={t.dashboard.stats.workoutsDone} value={totalWorkouts} sub={t.dashboard.stats.workoutsSub(goal, new Date().getFullYear())} color="emerald" />
+        <StatCard label={t.dashboard.stats.workoutsDone} value={totalWorkouts} sub={hasGoal ? t.dashboard.stats.workoutsSub(goal, new Date().getFullYear()) : String(new Date().getFullYear())} color="emerald" />
         <StatCard label={t.dashboard.stats.streak} value={t.dashboard.stats.daysLabel(streak)} sub={t.dashboard.stats.streakSub} color="orange" />
         {lastWeight !== null ? (
           <>
