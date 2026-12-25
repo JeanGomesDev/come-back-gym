@@ -1,4 +1,4 @@
-import { collection, doc, getDoc, getDocs, setDoc, deleteDoc, query, orderBy, where, limit, addDoc, updateDoc, arrayUnion, arrayRemove, increment } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, setDoc, deleteDoc, query, orderBy, where, limit, addDoc, updateDoc, arrayUnion, arrayRemove, increment, onSnapshot } from 'firebase/firestore';
 import { db } from './firebase';
 import { WorkoutPlan, WorkoutSession, BodyMeasurement, BioimpedanciaEntry, WeightEntry } from './types';
 
@@ -286,6 +286,20 @@ export async function getPendingRequests(toUid: string): Promise<FriendRequest[]
     where('status', '==', 'pending')
   ));
   return snap.docs.map((d) => ({ id: d.id, ...d.data() } as FriendRequest));
+}
+
+export function subscribePendingRequests(
+  toUid: string,
+  callback: (requests: FriendRequest[]) => void
+): () => void {
+  const q = query(
+    collection(db, 'friendRequests'),
+    where('toUid', '==', toUid),
+    where('status', '==', 'pending')
+  );
+  return onSnapshot(q, (snap) => {
+    callback(snap.docs.map((d) => ({ id: d.id, ...d.data() } as FriendRequest)));
+  });
 }
 
 export async function getSentPendingRequests(fromUid: string): Promise<string[]> {

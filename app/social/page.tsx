@@ -8,7 +8,7 @@ import {
   getFriends, removeFriend,
   getUserGroups, createGroup,
   searchPublicUsers,
-  sendFriendRequest, getPendingRequests, getSentPendingRequests,
+  sendFriendRequest, subscribePendingRequests, getSentPendingRequests,
   acceptFriendRequest, declineFriendRequest, processAcceptedRequests,
   Group, FriendEntry, PublicUserProfile, FriendRequest,
 } from '@/lib/firestore';
@@ -52,21 +52,29 @@ export default function SocialPage() {
   // Remove friend confirm
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
 
+  // Load friends, groups and sent requests once
   useEffect(() => {
     if (!user) return;
     Promise.all([
       getFriends(user.uid),
       getUserGroups(user.uid),
-      getPendingRequests(user.uid),
       getSentPendingRequests(user.uid),
       processAcceptedRequests(user.uid),
-    ]).then(([f, g, pending, sent]) => {
+    ]).then(([f, g, sent]) => {
       setFriends(f);
       setGroups(g);
-      setPendingRequests(pending);
       setSentUids(new Set(sent));
       setLoading(false);
     }).catch(() => setLoading(false));
+  }, [user]);
+
+  // Real-time listener for pending friend requests
+  useEffect(() => {
+    if (!user) return;
+    const unsubscribe = subscribePendingRequests(user.uid, (reqs) => {
+      setPendingRequests(reqs);
+    });
+    return unsubscribe;
   }, [user]);
 
   async function handleSearch() {
