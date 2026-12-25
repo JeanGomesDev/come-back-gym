@@ -223,18 +223,18 @@ export default function BioimpedanciaPage() {
         <div className="bg-zinc-900 border border-emerald-800/60 rounded-2xl p-4 mb-4">
           <p className="text-sm font-semibold text-zinc-200 mb-0.5">Para classificações corretas</p>
           <p className="text-xs text-zinc-500 mb-3">Informe sua altura e sexo para calcular IMC e gordura corretamente</p>
-          <div className="flex gap-2 mb-3">
+          <div className="grid grid-cols-2 gap-2 mb-3">
             <input
               type="number"
               placeholder="Altura (cm)"
               value={alturaInput}
               onChange={(e) => setAlturaInput(e.target.value)}
-              className="flex-1 bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-emerald-500"
+              className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-emerald-500"
             />
             <select
               value={sexoInput}
               onChange={(e) => setSexoInput(e.target.value as Sexo)}
-              className="bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-emerald-500"
+              className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-emerald-500"
             >
               <option value="">Sexo</option>
               <option value="F">Feminino</option>
