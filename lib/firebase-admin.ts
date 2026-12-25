@@ -1,15 +1,14 @@
 import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 
-function getAdminApp() {
-  if (getApps().length > 0) return getApps()[0];
-  return initializeApp({
+export function getAdminDb() {
+  if (getApps().length > 0) return getFirestore(getApps()[0]);
+  const app = initializeApp({
     credential: cert({
       projectId: process.env.FIREBASE_ADMIN_PROJECT_ID,
       clientEmail: process.env.FIREBASE_ADMIN_CLIENT_EMAIL,
       privateKey: process.env.FIREBASE_ADMIN_PRIVATE_KEY?.replace(/\\n/g, '\n'),
     }),
   });
+  return getFirestore(app);
 }
-
-export const adminDb = getFirestore(getAdminApp());
