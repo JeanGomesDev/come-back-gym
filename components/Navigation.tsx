@@ -124,7 +124,7 @@ export default function Navigation() {
   const NAV_ITEMS = [
     { href: '/', label: t.nav.hoje, Icon: IconDumbbell },
     { href: '/plano', label: t.nav.plano, Icon: IconCalendar },
-    { href: '/dashboard', label: t.nav.stats, Icon: IconChart },
+    { href: '/social', label: t.nav.social, Icon: IconSocial, badge: pendingCount },
     { href: '/medidas', label: t.nav.medidas, Icon: IconRuler },
     { href: '/bioimpedancia', label: t.nav.bio, Icon: IconScale },
   ];
@@ -145,8 +145,8 @@ export default function Navigation() {
     <>
       <nav className="fixed bottom-0 left-0 right-0 bg-zinc-900/95 backdrop-blur-md border-t border-zinc-800/80 z-40">
         <div className="max-w-2xl mx-auto flex items-stretch h-16">
-          {NAV_ITEMS.map(({ href, label, Icon }) => {
-            const active = pathname === href;
+          {NAV_ITEMS.map(({ href, label, Icon, badge }) => {
+            const active = pathname === href || (href !== '/' && pathname.startsWith(href));
             return (
               <Link
                 key={href}
@@ -158,7 +158,14 @@ export default function Navigation() {
                 {active && (
                   <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 bg-emerald-400 rounded-full" />
                 )}
-                <Icon className={`w-5 h-5 transition-all ${active ? 'stroke-[2.2]' : 'stroke-[1.8]'}`} />
+                <div className="relative">
+                  <Icon className={`w-5 h-5 transition-all ${active ? 'stroke-[2.2]' : 'stroke-[1.8]'}`} />
+                  {badge != null && badge > 0 && (
+                    <span className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[9px] font-bold w-4 h-4 rounded-full flex items-center justify-center leading-none">
+                      {badge > 9 ? '9+' : badge}
+                    </span>
+                  )}
+                </div>
                 <span className={`text-[11px] leading-none ${active ? 'font-semibold' : 'font-medium'}`}>{label}</span>
               </Link>
             );
@@ -169,19 +176,12 @@ export default function Navigation() {
             onClick={() => setMenuOpen(true)}
             className="flex-1 flex flex-col items-center justify-center gap-1.5 text-zinc-500 hover:text-zinc-300 transition-colors relative"
           >
-            <div className="relative">
-              {user?.photoURL ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={user.photoURL} alt="" className="w-6 h-6 rounded-full ring-1 ring-zinc-600" />
-              ) : (
-                <IconUser className="w-5 h-5" />
-              )}
-              {pendingCount > 0 && (
-                <span className="absolute -top-1 -right-1 bg-red-500 text-white text-[9px] font-bold w-4 h-4 rounded-full flex items-center justify-center leading-none">
-                  {pendingCount > 9 ? '9+' : pendingCount}
-                </span>
-              )}
-            </div>
+            {user?.photoURL ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={user.photoURL} alt="" className="w-6 h-6 rounded-full ring-1 ring-zinc-600" />
+            ) : (
+              <IconUser className="w-5 h-5" />
+            )}
             <span className="text-[11px] font-medium leading-none">{user?.displayName?.split(' ')[0] ?? 'Perfil'}</span>
           </button>
         </div>
@@ -218,24 +218,14 @@ export default function Navigation() {
               {/* Menu items */}
               <div className="p-3 space-y-1">
                 <Link
-                  href="/social"
+                  href="/dashboard"
                   onClick={closeMenu}
                   className="flex items-center gap-4 px-4 py-3.5 rounded-2xl text-zinc-300 hover:bg-zinc-800 active:bg-zinc-700 transition-colors"
                 >
-                  <span className="w-8 h-8 rounded-xl bg-zinc-800 flex items-center justify-center flex-shrink-0 relative">
-                    <IconSocial className="w-4 h-4" />
-                    {pendingCount > 0 && (
-                      <span className="absolute -top-1 -right-1 bg-red-500 text-white text-[9px] font-bold w-4 h-4 rounded-full flex items-center justify-center leading-none">
-                        {pendingCount > 9 ? '9+' : pendingCount}
-                      </span>
-                    )}
+                  <span className="w-8 h-8 rounded-xl bg-zinc-800 flex items-center justify-center flex-shrink-0">
+                    <IconChart className="w-4 h-4" />
                   </span>
-                  <span className="text-sm font-medium flex-1">{t.nav.social}</span>
-                  {pendingCount > 0 && (
-                    <span className="text-xs text-red-400 font-medium">
-                      {pendingCount} {pendingCount === 1 ? 'solicitação' : 'solicitações'}
-                    </span>
-                  )}
+                  <span className="text-sm font-medium">{t.nav.stats}</span>
                 </Link>
 
                 <Link
