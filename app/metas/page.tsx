@@ -68,12 +68,16 @@ export default function MetasPage() {
   const healthyMin = altura > 0 ? Math.round(18.5 * Math.pow(altura / 100, 2)) : 0;
   const healthyMax = altura > 0 ? Math.round(24.9 * Math.pow(altura / 100, 2)) : 0;
 
-  // ── LBM method (primary suggestion) ──────────────────────────────────────
-  // Lean Body Mass = everything except fat (muscle, bone, organs, water)
-  // Ideal weight = LBM ÷ (1 - target body fat %)
-  const targetFatForWeight = sexo === 'M' ? 0.15 : 0.22; // 15% men / 22% women
+  // ── Single source of truth for all suggestions ───────────────────────────
+  // Target body fat: used in LBM formula (step 1) AND pre-filled in step 2
+  // Men: 15% (healthy range 10–20%), Women: 22% (healthy range 20–25%)
+  const TARGET_FAT_PCT = sexo === 'M' ? 15 : 22;
+  const TARGET_FAT_RANGE = sexo === 'M' ? '10–20%' : '20–25%';
+
+  // LBM method: Lean Body Mass = everything except fat
+  // Ideal weight = LBM ÷ (1 - target fat %)
   const lbm = latestBio ? Math.round(latestBio.peso * (1 - latestBio.gorduraCorporal / 100) * 10) / 10 : 0;
-  const lbmIdealWeight = lbm > 0 ? Math.round(lbm / (1 - targetFatForWeight)) : 0;
+  const lbmIdealWeight = lbm > 0 ? Math.round(lbm / (1 - TARGET_FAT_PCT / 100)) : 0;
   // Clamp to not go below BMI minimum (underweight is unsafe)
   const suggestedWeight = lbmIdealWeight > 0
     ? Math.max(lbmIdealWeight, healthyMin)
@@ -81,10 +85,13 @@ export default function MetasPage() {
   const isWeightHealthy = latestBio && suggestedWeight > 0 && latestBio.peso >= healthyMin && latestBio.peso <= healthyMax;
   const lbmAboveBmiMax = lbmIdealWeight > healthyMax;
 
-  const suggestedBodyFat = sexo === 'M' ? 15 : 23;
+  // Step 2: same TARGET_FAT_PCT used in step 1 — no inconsistency
+  const suggestedBodyFat = TARGET_FAT_PCT;
   const isFatHealthy = latestBio && latestBio.gorduraCorporal <= suggestedBodyFat;
 
-  const suggestedMuscle = latestBio ? Math.round(latestBio.massaMuscular * 1.08) : 0;
+  // Step 3: +8% muscle gain (realistic ~1-year goal with consistent training)
+  const MUSCLE_GAIN_PCT = 8;
+  const suggestedMuscle = latestBio ? Math.round(latestBio.massaMuscular * (1 + MUSCLE_GAIN_PCT / 100)) : 0;
 
   // ETA calculation for step 4
   const weeklyRate = weeklyWorkouts <= 2 ? 0.25 : weeklyWorkouts <= 4 ? 0.5 : 0.7;
@@ -280,8 +287,8 @@ export default function MetasPage() {
                     <p>Usamos o método da <span className="text-zinc-200 font-medium">Massa Magra (LBM)</span>, baseado na sua bioimpedância:</p>
                     <div className="bg-zinc-900/60 rounded-lg p-2 mt-2 space-y-1 font-mono text-[11px]">
                       <p>Massa magra = {latestBio.peso} × (1 − {latestBio.gorduraCorporal}%) = <span className="text-zinc-200">{lbm} kg</span></p>
-                      <p>Meta gordura ({sexo === 'M' ? 'masc.' : 'fem.'}) = <span className="text-zinc-200">{Math.round(targetFatForWeight * 100)}%</span></p>
-                      <p>Peso ideal = {lbm} ÷ (1 − {Math.round(targetFatForWeight * 100)}%) = <span className="text-emerald-400 font-semibold">{lbmIdealWeight} kg</span></p>
+                      <p>Meta gordura ({sexo === 'M' ? 'masc.' : 'fem.'}) = <span className="text-zinc-200">{TARGET_FAT_PCT}%</span></p>
+                      <p>Peso ideal = {lbm} ÷ (1 − {TARGET_FAT_PCT}%) = <span className="text-emerald-400 font-semibold">{lbmIdealWeight} kg</span></p>
                     </div>
                     {altura > 0 && (
                       <p className="mt-1.5">Faixa IMC saudável para {altura}cm: <span className="text-zinc-300">{healthyMin}–{healthyMax} kg</span></p>
@@ -318,12 +325,25 @@ export default function MetasPage() {
             {wizardStep === 2 && latestBio && (
               <div>
                 <p className="text-xs text-zinc-500 mb-1">Passo 2 de 4</p>
-                <p className="text-base font-semibold text-zinc-100 mb-1">Gordura corporal</p>
-                <p className="text-xs text-zinc-500 mb-3">Sua gordura atual: {latestBio.gorduraCorporal}%</p>
+                <p className="text-base font-semibold text-zinc-100 mb-2">Gordura corporal</p>
+
                 {isFatHealthy && (
-                  <p className="text-xs text-emerald-400 mb-3">Sua gordura já está no nível saudável!</p>
+                  <p className="text-xs text-emerald-400 mb-2">Sua gordura já está no nível saudável!</p>
                 )}
-                <label className="text-xs text-zinc-500 block mb-1">Meta de gordura (%)</label>
+
+                <div className="bg-zinc-800/60 border border-zinc-700/50 rounded-xl p-3 mb-3">
+                  <p className="text-xs font-semibold text-zinc-300 mb-2">📊 Como chegamos a esta sugestão</p>
+                  <div className="space-y-1 text-xs text-zinc-400">
+                    <p>Faixa saudável para {sexo === 'M' ? 'homens' : 'mulheres'}: <span className="text-zinc-200">{TARGET_FAT_RANGE}</span></p>
+                    <div className="bg-zinc-900/60 rounded-lg p-2 mt-2 space-y-1 font-mono text-[11px]">
+                      <p>Sua gordura atual = <span className="text-zinc-200">{latestBio.gorduraCorporal}%</span></p>
+                      <p>Meta sugerida = ponto médio saudável = <span className="text-emerald-400 font-semibold">{TARGET_FAT_PCT}%</span></p>
+                    </div>
+                    <p className="text-[11px] text-zinc-500 mt-1">Esta é a mesma meta usada no cálculo do peso ideal do passo anterior.</p>
+                  </div>
+                </div>
+
+                <label className="text-xs text-zinc-500 block mb-1">Meta de gordura (%) — ajuste se quiser</label>
                 <input
                   type="number"
                   step="0.5"
@@ -342,9 +362,21 @@ export default function MetasPage() {
             {wizardStep === 3 && latestBio && (
               <div>
                 <p className="text-xs text-zinc-500 mb-1">Passo 3 de 4</p>
-                <p className="text-base font-semibold text-zinc-100 mb-1">Massa muscular</p>
-                <p className="text-xs text-zinc-500 mb-3">Sua massa muscular atual: {latestBio.massaMuscular} kg</p>
-                <label className="text-xs text-zinc-500 block mb-1">Meta de massa muscular (kg)</label>
+                <p className="text-base font-semibold text-zinc-100 mb-2">Massa muscular</p>
+
+                <div className="bg-zinc-800/60 border border-zinc-700/50 rounded-xl p-3 mb-3">
+                  <p className="text-xs font-semibold text-zinc-300 mb-2">📊 Como chegamos a esta sugestão</p>
+                  <div className="space-y-1 text-xs text-zinc-400">
+                    <p>Ganho realista com treino consistente: <span className="text-zinc-200">{MUSCLE_GAIN_PCT}% em ~1 ano</span></p>
+                    <div className="bg-zinc-900/60 rounded-lg p-2 mt-2 space-y-1 font-mono text-[11px]">
+                      <p>Músculo atual = <span className="text-zinc-200">{latestBio.massaMuscular} kg</span></p>
+                      <p>Meta = {latestBio.massaMuscular} × (1 + {MUSCLE_GAIN_PCT}%) = <span className="text-emerald-400 font-semibold">{suggestedMuscle} kg</span></p>
+                    </div>
+                    <p className="text-[11px] text-zinc-500 mt-1">Referência: hipertrofia natural bem treinada ≈ 0,5–1 kg/mês.</p>
+                  </div>
+                </div>
+
+                <label className="text-xs text-zinc-500 block mb-1">Meta de massa muscular (kg) — ajuste se quiser</label>
                 <input
                   type="number"
                   step="0.5"
