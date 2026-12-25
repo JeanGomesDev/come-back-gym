@@ -477,3 +477,31 @@ export async function clearUserData(uid: string): Promise<void> {
   await setDoc(doc(db, 'users', uid, 'meta', 'plan'), { days: emptyDays });
   await setDoc(doc(db, 'users', uid, 'meta', 'profile'), DEFAULT_PROFILE);
 }
+
+// ─── Integration API Keys ─────────────────────────────────────────────────
+
+export async function getUserApiKey(uid: string): Promise<string | null> {
+  const snap = await getDoc(doc(db, 'users', uid, 'meta', 'integration'));
+  if (!snap.exists()) return null;
+  return (snap.data() as { apiKey: string }).apiKey ?? null;
+}
+
+export async function generateUserApiKey(uid: string): Promise<string> {
+  const array = new Uint8Array(24);
+  crypto.getRandomValues(array);
+  const key = Array.from(array).map((b) => b.toString(16).padStart(2, '0')).join('');
+  await setDoc(doc(db, 'users', uid, 'meta', 'integration'), {
+    apiKey: key,
+    createdAt: new Date().toISOString(),
+  });
+  await setDoc(doc(db, 'integrationKeys', key), {
+    uid,
+    createdAt: new Date().toISOString(),
+  });
+  return key;
+}
+
+export async function revokeUserApiKey(uid: string, oldKey: string): Promise<void> {
+  await deleteDoc(doc(db, 'integrationKeys', oldKey));
+  await deleteDoc(doc(db, 'users', uid, 'meta', 'integration'));
+}
