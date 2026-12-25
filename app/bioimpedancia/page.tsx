@@ -170,11 +170,15 @@ export default function BioimpedanciaPage() {
 
   async function handleSaveProfile() {
     if (!user || !alturaInput) return;
-    const h = parseInt(alturaInput);
-    if (isNaN(h) || h < 100 || h > 250) return;
+    let h = parseFloat(alturaInput);
+    if (isNaN(h)) return;
+    // Accept meters format (e.g. 1.69) and convert to cm
+    if (h < 3) h = Math.round(h * 100);
+    if (h < 100 || h > 250) return;
     setSavingProfile(true);
     await updateUserProfile(user.uid, { altura: h, sexo: sexoInput });
     setAltura(h);
+    setAlturaInput(String(h));
     setSexo(sexoInput);
     setProfilePrompt(false);
     setSavingProfile(false);
